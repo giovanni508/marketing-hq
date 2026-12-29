@@ -12,6 +12,8 @@ import { Boundary } from '@/components/common';
 import { HistoryPanel } from '@/components/history-import/history-panel';
 import { MemoryList } from '@/components/memory-list';
 import { useDock } from '@/components/shell/dock-context';
+import { PlanColumn } from '@/components/social/plan-column';
+import { useSocial } from '@/components/social/use-social';
 import { useQuery } from '@/data/provider';
 import { type ClientDetail, DataError } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -80,6 +82,7 @@ function Scheda({
   reload: () => void;
 }) {
   const { workspaceId } = useApp();
+  const social = useSocial(d, refresh);
   const tabs = useRef<HTMLDivElement>(null);
   // chi arriva da un pulsante lontano dalle schede deve vedere subito dove è finito: la sezione sale in cima e il
   // fuoco passa alla sua linguetta (sul telefono può essere fuori dalla striscia)
@@ -102,55 +105,68 @@ function Scheda({
     tabs.current?.scrollIntoView({ block: 'start' });
   }, [linked]);
   return (
-    <>
-      <Header d={d} onTab={jump} />
-      <CreatedNotice d={d} />
-      <ClientActivityPanel workspaceId={workspaceId} clientId={d.client.id} />
-      <div ref={tabs} className="scroll-mt-20 md:scroll-mt-4">
-        <Tabs
-          label="Sezioni della scheda"
-          value={tab}
-          onValueChange={setTab}
-          tabs={[
-            { value: 'panoramica', label: 'Panoramica' },
-            { value: 'profilo', label: 'Profilo' },
-            { value: 'social', label: 'Social' },
-            { value: 'agenti', label: 'Agenti', count: d.agents.filter((a) => a.enabled).length },
-            { value: 'memoria', label: 'Memoria', count: d.memory.length },
-            { value: 'storico', label: 'Storico' },
-            { value: 'impostazioni', label: 'Impostazioni' },
-          ]}
-        >
-          <TabPanel value="panoramica" className="rounded-card">
-            <Panoramica d={d} onTab={jump} refresh={refresh} />
-          </TabPanel>
-          <TabPanel value="profilo" className="rounded-card">
-            <Profilo d={d} />
-          </TabPanel>
-          <TabPanel value="social" className="rounded-card">
-            <h2 className="sr-only">Social di {d.client.name}</h2>
-            <Social d={d} refresh={refresh} />
-          </TabPanel>
-          <TabPanel value="agenti" className="rounded-card">
-            <h2 className="sr-only">Agenti di {d.client.name}</h2>
-            <AgentsSection d={d} refresh={refresh} />
-          </TabPanel>
-          <TabPanel value="memoria" className="rounded-card">
-            <h2 className="sr-only">Memoria di {d.client.name}</h2>
-            <MemoryList
-              entries={d.memory}
-              empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run."
-            />
-          </TabPanel>
-          <TabPanel value="storico" className="rounded-card">
-            <HistoryPanel clientId={d.client.id} clientName={d.client.name} />
-          </TabPanel>
-          <TabPanel value="impostazioni" className="rounded-card">
-            <Impostazioni d={d} onChange={reload} refresh={refresh} />
-          </TabPanel>
-        </Tabs>
+    // il piano editoriale è il centro del lavoro su un cliente: sta a sinistra, sempre aperto (decisione 584). Dove non
+    // c'è posto per due colonne viene subito dopo il nome.
+    <div className="@container/cliente">
+      <div className="grid grid-cols-1 gap-x-5 @[45rem]:grid-cols-[clamp(18.5rem,40cqw,28rem)_minmax(0,1fr)] @[45rem]:grid-rows-[auto_1fr]">
+        <div className="@container min-w-0 @[45rem]:col-start-2">
+          <Header d={d} onTab={jump} />
+          <CreatedNotice d={d} />
+          <ClientActivityPanel workspaceId={workspaceId} clientId={d.client.id} />
+        </div>
+        <PlanColumn
+          s={social}
+          manage={tab === 'social'}
+          onManage={() => jump('social')}
+          className="mb-5 self-start @[45rem]:sticky @[45rem]:top-7 @[45rem]:col-start-1 @[45rem]:row-span-2 @[45rem]:row-start-1 @[45rem]:mb-0 @[45rem]:max-h-[calc(100dvh-8.75rem)]"
+        />
+        <div ref={tabs} className="@container min-w-0 scroll-mt-20 md:scroll-mt-4 @[45rem]:col-start-2">
+          <Tabs
+            label="Sezioni della scheda"
+            value={tab}
+            onValueChange={setTab}
+            tabs={[
+              { value: 'panoramica', label: 'Panoramica' },
+              { value: 'profilo', label: 'Profilo' },
+              { value: 'social', label: 'Social' },
+              { value: 'agenti', label: 'Agenti', count: d.agents.filter((a) => a.enabled).length },
+              { value: 'memoria', label: 'Memoria', count: d.memory.length },
+              { value: 'storico', label: 'Storico' },
+              { value: 'impostazioni', label: 'Impostazioni' },
+            ]}
+          >
+            <TabPanel value="panoramica" className="rounded-card">
+              <Panoramica d={d} onTab={jump} refresh={refresh} />
+            </TabPanel>
+            <TabPanel value="profilo" className="rounded-card">
+              <Profilo d={d} />
+            </TabPanel>
+            <TabPanel value="social" className="rounded-card">
+              <h2 className="sr-only">Social di {d.client.name}</h2>
+              <Social d={d} s={social} refresh={refresh} />
+            </TabPanel>
+            <TabPanel value="agenti" className="rounded-card">
+              <h2 className="sr-only">Agenti di {d.client.name}</h2>
+              <AgentsSection d={d} refresh={refresh} />
+            </TabPanel>
+            <TabPanel value="memoria" className="rounded-card">
+              <h2 className="sr-only">Memoria di {d.client.name}</h2>
+              <MemoryList
+                entries={d.memory}
+                empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run."
+              />
+            </TabPanel>
+            <TabPanel value="storico" className="rounded-card">
+              <HistoryPanel clientId={d.client.id} clientName={d.client.name} />
+            </TabPanel>
+            <TabPanel value="impostazioni" className="rounded-card">
+              <Impostazioni d={d} onChange={reload} refresh={refresh} />
+            </TabPanel>
+          </Tabs>
+        </div>
       </div>
-    </>
+      {social.sheet}
+    </div>
   );
 }
 

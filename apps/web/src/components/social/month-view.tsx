@@ -221,7 +221,17 @@ function ApprovePosts({
 
 const draftHref = (id: string) => `/approvazioni?bozza=${encodeURIComponent(id)}`;
 
-function TodoRow({ t, month, acts, main }: { t: Todo; month: SocialMonth; acts: MonthActs; main: boolean }) {
+export function TodoRow({
+  t,
+  month,
+  acts,
+  main,
+}: {
+  t: Todo;
+  month: SocialMonth;
+  acts: MonthActs;
+  main: boolean;
+}) {
   const variant = main ? 'primary' : 'secondary';
   const wide = 'max-md:h-11 max-md:w-full';
   const a = t.act;
@@ -378,7 +388,8 @@ export function MonthView({
         </div>
       </Panel>
       {month.items.length > 0 ? (
-        <Panel>
+        // sul computer le uscite sono già nella colonna del piano, di fianco (decisione 584)
+        <Panel className="@[45rem]/cliente:hidden">
           <PanelHeader title={`Le uscite di ${name}`} aside={monthLine(month)} />
           <ul className="flex flex-col divide-y divide-line">
             {month.items.map((i) => (

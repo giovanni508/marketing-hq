@@ -1,45 +1,35 @@
 'use client';
 
 import type { SocialMonth } from '@hq/core/browser';
-import { Button, cn, Field, Panel, PanelHeader, Select, Skeleton } from '@hq/ui';
-import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { cn, Panel, PanelHeader, Skeleton } from '@hq/ui';
 import { Boundary } from '@/components/common';
-import { ItemSheet } from '@/components/social/item-sheet';
-import { type MonthActs, MonthView } from '@/components/social/month-view';
+import { MonthView } from '@/components/social/month-view';
+import { NewMonth } from '@/components/social/new-month';
+import type { ClientSocial } from '@/components/social/use-social';
 import { SocialAccounts } from '@/components/social-accounts';
-import { useToast } from '@/components/toast';
-import { useDataSource, useQuery } from '@/data/provider';
-import type { ClientDetail, SocialMonthsView, SocialStepResult } from '@/data/types';
+import type { ClientDetail } from '@/data/types';
 import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
-import { useNow } from '@/lib/hooks';
-import {
-  approvedPostsText,
-  freeMonths,
-  type Mate,
-  matesOff,
-  monthName,
-  openMonth,
-  turnOnLabel,
-} from '@/lib/social-mese';
+import { monthName, openMonth } from '@/lib/social-mese';
 import { Disclosure } from '../_ui';
 
-/** Il social del cliente, un mese per volta (decisioni 564 e 566). */
-export function Social({ d, refresh }: { d: ClientDetail; refresh: () => Promise<boolean> }) {
+/** Il social del cliente, un mese per volta (decisioni 564 e 566). Il mese è lo stesso della colonna del piano. */
+export function Social({
+  d,
+  s,
+  refresh,
+}: {
+  d: ClientDetail;
+  s: ClientSocial;
+  refresh: () => Promise<boolean>;
+}) {
   const { workspaceId, role } = useApp();
-  const q = useQuery(
-    workspaceId,
-    ['agents', 'drafts', 'runs', 'clients'],
-    (ds) => ds.getSocialMonths(workspaceId as string, d.client.id),
-    [workspaceId, d.client.id],
-  );
   if (!workspaceId) return null;
   return (
-    <Boundary q={q} errorTitle="Non riesco a leggere il social" skeleton={<SocialSkeleton />}>
-      {(v) => (
+    <Boundary q={s.q} errorTitle="Non riesco a leggere il social" skeleton={<SocialSkeleton />}>
+      {() => (
         <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <Months d={d} v={v} workspaceId={workspaceId} refresh={refresh} reread={q.refresh} />
+          <Months d={d} s={s} />
           <Panel>
             <PanelHeader title="Dove escono i post" />
             <div className="p-4">
@@ -50,7 +40,7 @@ export function Social({ d, refresh }: { d: ClientDetail; refresh: () => Promise
                 canManage={canDetectAccounts(role) && d.canToggle}
                 onChange={() => {
                   void refresh();
-                  void q.refresh();
+                  void s.q.refresh();
                 }}
               />
             </div>
@@ -73,70 +63,15 @@ function SocialSkeleton() {
   );
 }
 
-function Months({
-  d,
-  v,
-  workspaceId,
-  refresh,
-  reread,
-}: {
-  d: ClientDetail;
-  v: SocialMonthsView;
-  workspaceId: string;
-  refresh: () => Promise<boolean>;
-  reread: () => Promise<boolean>;
-}) {
-  const ds = useDataSource();
-  const toast = useToast();
-  const now = useNow();
-  const asked = useSearchParams().get('mese');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [ref, setRef] = useState<string | null>(null);
-  const can = { ...v, off: matesOff(d.agents), canTurnOn: d.canToggle };
-  const month = openMonth(can, asked, now);
-  const free = freeMonths(v.months, now);
-  const show = (period: string) =>
+function Months({ d, s }: { d: ClientDetail; s: ClientSocial }) {
+  const { can, free, soleOff } = s;
+  if (!can) return null;
+  const month = openMonth(can, s.period, s.now);
+  const show = (period: string) => {
+    s.setPeriod(period);
     window.history.replaceState(null, '', `/clienti/${d.client.slug}?scheda=social&mese=${period}`);
-
-  /** Una cosa per volta: si dice com'è andata, e la pagina si rilegge comunque. */
-  async function run(key: string, act: () => Promise<SocialStepResult>): Promise<boolean> {
-    setBusy(key);
-    let ok = false;
-    try {
-      const r = await act();
-      ok = r.ok;
-      toast(r.message, r.ok ? 'ok' : 'error');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Non è andata: riprova.', 'error');
-    }
-    await reread();
-    setBusy(null);
-    return ok;
-  }
-  /** Chi è spento si accende con lo stesso pulsante che lo fa lavorare. */
-  const turnOn = async (mates: readonly Mate[]) => {
-    for (const m of mates) await ds.setClientAgent(workspaceId, d.client.id, m.slug, true);
-    if (mates.length > 0) await refresh();
   };
-  // il piano lo scrive Sole: se chi guarda può accenderla, la accende da qui
-  const soleOff = d.canToggle ? can.off.filter((m) => m.slug === 'wanda-maximoff') : [];
-  const start = (period: string, mates: readonly Mate[] = soleOff) =>
-    run('write', async () => {
-      await turnOn(mates);
-      const r = await ds.startSocialPlan(workspaceId, d.client.id, period);
-      if (r.ok) show(period);
-      return r;
-    });
-  /** Uno alla volta: se uno non passa gli altri vanno avanti, e il motivo si legge alla fine. */
-  const approve = (key: string, ids: readonly string[]) =>
-    run(key, async () => {
-      const failed: string[] = [];
-      for (const id of ids)
-        await ds
-          .decideDraft(workspaceId, id, { action: 'approve' })
-          .catch((e: unknown) => failed.push(e instanceof Error ? e.message : 'decisione non riuscita.'));
-      return approvedPostsText(ids.length - failed.length, failed);
-    });
+  const start = (period: string) => void s.start(period).then((ok) => ok && show(period));
 
   if (!month)
     return (
@@ -149,8 +84,8 @@ function Months({
               nascono immagini, reel e post, e dopo il tuo ultimo ok escono da soli.
             </p>
           </div>
-          {v.canPrepare ? (
-            <NewMonth free={free} off={soleOff} busy={busy !== null} onStart={(p) => void start(p)} main />
+          {can.canPrepare ? (
+            <NewMonth free={free} off={soleOff} busy={s.busy !== null} onStart={start} main />
           ) : (
             <p className="text-sm text-text-dim">Lo fa partire chi segue questo cliente.</p>
           )}
@@ -158,55 +93,15 @@ function Months({
       </Panel>
     );
 
-  const planId = month.planId;
-  const acts: MonthActs = {
-    busy,
-    write: (mates) => void start(month.period, mates),
-    approvePlan: (id) =>
-      void run('approve_plan', async () => {
-        await ds.decideDraft(workspaceId, id, { action: 'approve' });
-        return { ok: true, message: 'Piano approvato: adesso mostralo al cliente.' };
-      }),
-    answer: (a) => {
-      if (planId) void run('client', () => ds.recordClientDecision(workspaceId, planId, a));
-    },
-    resume: (mates) => {
-      if (!planId) return;
-      void run('resume', async () => {
-        await turnOn(mates);
-        return ds.prepareSocialMonth(workspaceId, planId);
-      });
-    },
-    approvePosts: (ids) => void approve('post_ok', ids),
-    confirmOut: (ids) => {
-      if (planId) void run('unchecked', () => ds.confirmSocialPosts(workspaceId, planId, ids, true));
-    },
-    openItem: setRef,
-  };
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {v.months.length > 1 ? <MonthPicker months={v.months} open={month.period} onPick={show} /> : null}
-      <MonthView key={month.period} month={month} can={can} acts={acts} />
-      {v.canPrepare && free.months.length > 0 ? (
+      {can.months.length > 1 ? <MonthPicker months={can.months} open={month.period} onPick={show} /> : null}
+      <MonthView key={month.period} month={month} can={can} acts={s.actsFor(month)} />
+      {can.canPrepare && free.months.length > 0 ? (
         <Disclosure summary="Prepara un altro mese">
-          <NewMonth free={free} off={soleOff} busy={busy !== null} onStart={(p) => void start(p)} />
+          <NewMonth free={free} off={soleOff} busy={s.busy !== null} onStart={start} />
         </Disclosure>
       ) : null}
-      <ItemSheet
-        item={month.items.find((i) => i.ref === ref) ?? null}
-        month={month}
-        can={v}
-        busy={busy === 'item' ? 'approve' : busy === 'change' || busy === 'confirm' ? busy : null}
-        onClose={() => setRef(null)}
-        onApprove={(ids) => void approve('item', ids).then((ok) => ok && setRef(null))}
-        onChange={(c) => {
-          if (planId && ref) void run('change', () => ds.changeSocialPost(workspaceId, planId, ref, c));
-        }}
-        onConfirm={(ids, out) => {
-          if (planId) void run('confirm', () => ds.confirmSocialPosts(workspaceId, planId, ids, out));
-        }}
-        loadFiles={() => ds.listSocialFiles(workspaceId, d.client.id)}
-      />
     </div>
   );
 }
@@ -240,60 +135,5 @@ function MonthPicker({
         </button>
       ))}
     </fieldset>
-  );
-}
-
-function NewMonth({
-  free,
-  off,
-  busy,
-  onStart,
-  main = false,
-}: {
-  free: ReturnType<typeof freeMonths>;
-  /** Sole, se è spenta: si accende con lo stesso pulsante. */
-  off: readonly Mate[];
-  busy: boolean;
-  onStart: (period: string) => void;
-  /** È l'unica cosa da fare nella pagina. */
-  main?: boolean;
-}) {
-  const [period, setPeriod] = useState('');
-  const chosen = free.months.includes(period) ? period : free.suggested;
-  return (
-    <form
-      className="flex w-full flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onStart(chosen);
-      }}
-    >
-      <div className="w-52 max-md:w-full">
-        <Field label="Mese">
-          {({ id }) => (
-            <Select
-              id={id}
-              value={chosen}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="max-md:h-11 max-md:text-base"
-            >
-              {free.months.map((m) => (
-                <option key={m} value={m}>
-                  {monthName(m)}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      </div>
-      <Button
-        type="submit"
-        variant={main ? 'primary' : 'secondary'}
-        className="max-md:h-11 max-md:w-full"
-        busy={busy}
-      >
-        {off.length > 0 ? turnOnLabel(off, 'falle scrivere il piano') : 'Fai scrivere il piano'}
-      </Button>
-    </form>
   );
 }
