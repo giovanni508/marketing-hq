@@ -256,6 +256,7 @@ const itemsOf = (period: string, rows: readonly Row[]): SocialMonthItem[] =>
             {
               draftId: `esempio-social-${period}-${ref}`,
               channels: on,
+              accounts: [],
               automatic: true,
               state,
               note: null,

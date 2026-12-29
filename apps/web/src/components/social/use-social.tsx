@@ -166,6 +166,7 @@ export function useSocialActs({
         item={month?.items.find((i) => i.ref === open?.ref) ?? null}
         month={shown}
         can={can}
+        accounts={can.accounts}
         busy={busy === 'item' ? 'approve' : busy === 'change' || busy === 'confirm' ? busy : null}
         onClose={() => setOpen(null)}
         onApprove={(ids) => void approve('item', ids).then((ok) => ok && setOpen(null))}

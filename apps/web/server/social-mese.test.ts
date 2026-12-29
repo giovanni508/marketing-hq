@@ -1,6 +1,7 @@
 import {
   DEMO_USER_IDS,
   type Draft,
+  isSocialAccount,
   PILOT_CLIENT_ID,
   type PlannerPost,
   type SocialMonth,
@@ -45,6 +46,8 @@ const code = (p: Promise<unknown>): Promise<string> =>
     (e) => (e instanceof DataError ? e.code : String(e)),
   );
 const look = (s = capo) => call<SocialMonthsView>(s, 'getSocialMonths', WS, PILOT_CLIENT_ID);
+/** Pagina, Instagram e utente dei post: tra gli account c'è anche la Location. */
+const linked = async () => (await look()).accounts.filter(isSocialAccount);
 const month = async (s = capo) => (await look(s)).months.find((m) => m.period === MESE) as SocialMonth;
 async function until(ok: (m: SocialMonth) => boolean, what: string): Promise<SocialMonth> {
   for (let i = 0; i < 400; i++) {
@@ -178,9 +181,8 @@ describe('il mese di social dalla scheda del cliente', () => {
     );
     expect(asked.step).toBe('produce');
     // gli account con cui programmare si cercano da soli, insieme al sì
-    for (let i = 0; i < 200 && (await look()).accounts.length < 3; i++)
-      await new Promise((r) => setTimeout(r, 40));
-    expect((await look()).accounts).toHaveLength(3);
+    for (let i = 0; i < 200 && (await linked()).length < 3; i++) await new Promise((r) => setTimeout(r, 40));
+    expect(await linked()).toHaveLength(3);
     // senza la Location non c'è dove cercarli: i post nascono lo stesso, da pubblicare a mano
     location = (
       await rt.root.db.pg.query<{ kind: string; external_id: string }>(

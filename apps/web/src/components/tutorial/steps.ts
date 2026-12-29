@@ -72,7 +72,7 @@ export function guideSteps(i: { role: GuideRole; phone: boolean }): GuideStep[] 
       mark: 'piani',
       title: 'Ogni cliente ha il suo piano',
       text: decides
-        ? 'Sole scrive da sola il piano social di ogni cliente, ogni mese. Qui li vedi tutti in un calendario: scegli un cliente, leggi le uscite e approvi.'
+        ? 'Sole scrive da sola il piano social di ogni cliente, ogni mese. Qui li vedi tutti in un calendario: scegli un cliente, leggi le uscite, approvi e colleghi il suo Instagram.'
         : 'Qui c’è il calendario social di tutti i clienti: date, testi e a che punto è ogni post.',
     },
     {

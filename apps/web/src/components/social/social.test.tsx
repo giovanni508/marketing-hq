@@ -2,6 +2,7 @@ import type { SocialItemState, SocialMonth, SocialMonthItem, SocialPostMedia } f
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  accountNames,
   approvedPostsText,
   canChange,
   fileName,
@@ -64,6 +65,7 @@ function item(state: SocialItemState, over: Partial<SocialMonthItem> = {}): Soci
           {
             draftId: `d${n}`,
             channels: ['facebook'],
+            accounts: ['Pagina di prova'],
             missed: [],
             automatic: true,
             state,
@@ -235,6 +237,15 @@ describe('cosa tocca fare', () => {
     expect(todosOf(month('publish', [hand, item('post_ok')]), CAPO)[0]?.detail).toContain(
       'uno va pubblicato a mano',
     );
+  });
+
+  it('un’uscita dice con quale account esce: quello dei suoi post, o quello collegato adesso', () => {
+    const ig = { service: 'ghl', kind: 'instagram', externalId: 'x', label: 'palestra.prova' } as never;
+    const plan = item('planned', { channels: ['facebook', 'instagram'] });
+    expect(accountNames(plan, [ig])).toEqual(['palestra.prova']);
+    expect(accountNames(plan, [])).toEqual([]);
+    // il post è già scritto con la sua pagina: se dopo si cambia account, lui resta com'è
+    expect(accountNames(item('post_ok'), [ig])).toEqual(['Pagina di prova']);
   });
 
   it('gli account arrivati dopo: li usa chi può rifare i post', () => {

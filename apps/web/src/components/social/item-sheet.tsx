@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type ClientAccount,
   type SocialMonth,
   type SocialMonthItem,
   type SocialPostMedia,
@@ -13,6 +14,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useToast } from '@/components/toast';
 import type { SocialPostChange } from '@/data/types';
 import {
+  accountNames,
   askableOut,
   canChange,
   fileName,
@@ -214,6 +216,7 @@ export function ItemDetail({
   item,
   month,
   can,
+  accounts = [],
   busy,
   onApprove,
   onChange,
@@ -223,6 +226,8 @@ export function ItemDetail({
   item: SocialMonthItem;
   month: SocialMonth;
   can: Can;
+  /** Gli account collegati al cliente. */
+  accounts?: readonly ClientAccount[];
   busy: 'approve' | 'change' | 'confirm' | null;
   onApprove: (draftIds: string[]) => void;
   onChange: (c: SocialPostChange) => void;
@@ -306,6 +311,7 @@ export function ItemDetail({
         when={socialDateText(item.at)}
         caption={item.format === 'story' ? '' : item.caption}
         files={item.files}
+        accounts={accountNames(item, accounts)}
       />
       {item.files.length === 0 && item.visualBrief ? (
         <div>

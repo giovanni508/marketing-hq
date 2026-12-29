@@ -35,6 +35,7 @@ const item = (ref: string, at: string, state: SocialItemState): SocialMonthItem 
           {
             draftId: `d-${ref}`,
             channels: ['instagram'],
+            accounts: [],
             automatic: true,
             state,
             note: null,

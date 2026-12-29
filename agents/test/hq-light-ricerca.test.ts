@@ -8,6 +8,7 @@ import { RESEARCH_FIELDS } from '../../packages/core/src/contracts/client-resear
 import { ghlResearchCalls } from '../../packages/core/src/research/ghl.ts';
 import { RESEARCH_FIELD_LABEL } from '../../packages/core/src/research/review.ts';
 import { type MonthSavings, SENIOR_SALARIES, salaryOf } from '../../packages/core/src/team/salaries.ts';
+import { CAMPI_POST } from '../../scripts/hq-light/genera.ts';
 import type { DatiGuardia } from '../../scripts/hq-light/guardia.ts';
 
 /** Cronologia, ricerca attiva di un cliente e risparmio del mese nella light (decisioni 581-583), sui file generati. */
@@ -151,6 +152,18 @@ describe('piano editoriale', () => {
       /una tabella sola con le uscite di tutti in ordine di data: giorno e ora, cliente/,
     );
     expect(leggi('squadra/tutorial.md')).toMatch(/per tutti i clienti insieme, «piani»/);
+  });
+
+  // decisione 589: come la riga degli account e «Collega Instagram» della web
+  it('dice su quale Instagram escono i post, e se manca lo collega la Regia', () => {
+    const claude = leggi('CLAUDE.md').replace(/\s+/g, ' ');
+    expect(claude).toContain(`su quale Instagram escono (riga «${CAMPI_POST.instagram}» della scheda;`);
+    expect(claude).toMatch(/se è vuota «Instagram da collegare»\)/);
+    expect(claude).toMatch(/\*\*«collega Instagram di <cliente>»\*\*/);
+    expect(claude).toMatch(/«Add Socials», «Instagram», «Direct Instagram Integration»/);
+    expect(claude).toMatch(/Non chiedere mai password o codici\./);
+    // la riga che si legge è davvero nella scheda
+    expect(leggi('clienti/_esempio/scheda.md')).toContain(`- ${CAMPI_POST.instagram}:`);
   });
 
   // decisione 585: nella light non c'è un orologio, chi è senza piano lo cerca la Regia

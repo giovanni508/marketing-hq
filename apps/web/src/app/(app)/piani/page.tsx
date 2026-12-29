@@ -9,12 +9,22 @@ import { Boundary } from '@/components/common';
 import { TodoRow } from '@/components/social/month-view';
 import { EmptyMonth, PlanCalendar, PlanCard } from '@/components/social/plan-column';
 import { BoardCalendar, BoardLegend, ClientPlans } from '@/components/social/plans-board';
+import { ConnectSheet, PhoneAccounts, PostPlaces } from '@/components/social/post-accounts';
 import { useSocialActs } from '@/components/social/use-social';
 import { useQuery } from '@/data/provider';
 import type { ClientSocialPlans } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { useNow } from '@/lib/hooks';
-import { type AgendaEntry, agendaOf, agendaRange, agendaStart, canOf, rowOf, sortRows } from '@/lib/piani';
+import {
+  type AgendaEntry,
+  agendaOf,
+  agendaRange,
+  agendaStart,
+  canOf,
+  postAccountsOf,
+  rowOf,
+  sortRows,
+} from '@/lib/piani';
 import { dayName, firstTodo, shiftPeriod, splitByTime, weeksOf } from '@/lib/piano-cliente';
 import { freeMonths, localParts, monthName, stateText } from '@/lib/social-mese';
 import { PlansNotice } from '../clienti/piani';
@@ -76,13 +86,14 @@ export default function PianiPage() {
 }
 
 function Board({ rows, refresh }: { rows: ClientSocialPlans[]; refresh: () => Promise<boolean> }) {
-  const { clientId, setClientId } = useApp();
+  const { workspaceId, clientId, setClientId } = useApp();
   const router = useRouter();
   const now = useNow();
   const asked = useSearchParams().get('mese');
   const [day, setDay] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState<string | null>(null);
 
   // il cliente è quello scelto in alto: cambiandolo qui cambia dappertutto, e la chat parla già di lui
   const picked = rows.find((r) => r.client.id === clientId) ?? null;
@@ -166,7 +177,13 @@ function Board({ rows, refresh }: { rows: ClientSocialPlans[]; refresh: () => Pr
           aria-label="Clienti"
           className="min-w-0 @min-[45rem]/piani:rounded-card @min-[45rem]/piani:border @min-[45rem]/piani:border-line @min-[45rem]/piani:bg-[rgb(139_154_255/0.055)] @min-[45rem]/piani:sticky @min-[45rem]/piani:top-7 @min-[45rem]/piani:max-h-[calc(100dvh-8.75rem)] @min-[45rem]/piani:self-start @min-[45rem]/piani:overflow-y-auto @min-[45rem]/piani:[scrollbar-width:thin]"
         >
-          <ClientPlans rows={list} total={total} picked={picked?.client.id ?? null} onPick={pick} />
+          <ClientPlans
+            rows={list}
+            total={total}
+            picked={picked?.client.id ?? null}
+            onPick={pick}
+            onConnect={setConnecting}
+          />
         </section>
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -221,12 +238,15 @@ function Board({ rows, refresh }: { rows: ClientSocialPlans[]; refresh: () => Pr
                 </button>
               </div>
             </div>
+            {picked ? (
+              <PostPlaces a={postAccountsOf(picked)} onConnect={() => setConnecting(picked.client.id)} />
+            ) : null}
             {todo && month ? (
               <ul className="border-t border-line p-4">
                 <TodoRow t={todo} month={month} acts={acts.actsFor(month)} main compact />
               </ul>
             ) : null}
-            <div className={cn('px-3 pb-3', todo && 'border-t border-line pt-3')}>
+            <div className={cn('px-3 pb-3', picked && 'border-t border-line pt-3')}>
               <div className="@min-[45rem]/piani:hidden">
                 <PlanCalendar period={period} weeks={weeks} picked={on} onPick={setDay} />
               </div>
@@ -255,6 +275,12 @@ function Board({ rows, refresh }: { rows: ClientSocialPlans[]; refresh: () => Pr
               />
             ) : null}
           </section>
+
+          {picked ? null : (
+            <div className="@min-[45rem]/piani:hidden">
+              <PhoneAccounts rows={list} onConnect={setConnecting} />
+            </div>
+          )}
 
           {listed.length > 0 ? (
             <section aria-labelledby="uscite-dei-piani" className="panel overflow-hidden">
@@ -296,6 +322,14 @@ function Board({ rows, refresh }: { rows: ClientSocialPlans[]; refresh: () => Pr
         </div>
       </div>
       {acts.sheet}
+      {workspaceId ? (
+        <ConnectSheet
+          row={rows.find((r) => r.client.id === connecting) ?? null}
+          workspaceId={workspaceId}
+          refresh={refresh}
+          onClose={() => setConnecting(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -260,6 +260,8 @@ export function ServiceChoice({
 
 /** Vista pura del pannello (provata con `renderToStaticMarkup`): niente dati, niente effetti. */
 export function AccountDiscoveryView(props: {
+  /** Cosa mostrare: tutti e due i servizi, o solo GoHighLevel. */
+  only?: 'ghl' | undefined;
   view: DiscoveryView;
   mode: 'form' | 'scheda';
   elapsedMs: number;
@@ -286,9 +288,11 @@ export function AccountDiscoveryView(props: {
     >
       <div className="flex flex-col gap-2.5 @xl:flex-row @xl:items-center @xl:justify-between">
         <p className="min-w-0 text-[13px] leading-snug text-text-dim @xl:max-w-[48ch]">
-          {mode === 'form'
-            ? 'Trovo da solo i suoi account GoHighLevel e Meta, con i connettori del tuo Claude (solo lettura).'
-            : 'Trovo i suoi account GoHighLevel e Meta con i connettori del tuo Claude (solo lettura).'}
+          {props.only
+            ? 'Cerco la sua Location in GoHighLevel, con i connettori del tuo Claude (solo lettura).'
+            : mode === 'form'
+              ? 'Trovo da solo i suoi account GoHighLevel e Meta, con i connettori del tuo Claude (solo lettura).'
+              : 'Trovo i suoi account GoHighLevel e Meta con i connettori del tuo Claude (solo lettura).'}
         </p>
         <Button
           type="button"
@@ -299,7 +303,13 @@ export function AccountDiscoveryView(props: {
           className="shrink-0 max-md:min-h-11 @max-xl:w-full @max-xl:whitespace-normal"
         >
           <MagnifyingGlass size={16} aria-hidden />
-          {props.busy === 'starting' ? 'Avvio…' : view.kind === 'idle' ? BUTTON_LABEL : 'Rileva di nuovo'}
+          {props.busy === 'starting'
+            ? 'Avvio…'
+            : view.kind === 'idle'
+              ? props.only
+                ? 'Trova la Location'
+                : BUTTON_LABEL
+              : 'Rileva di nuovo'}
         </Button>
       </div>
       {props.missingName ? (
@@ -337,9 +347,10 @@ export function AccountDiscoveryView(props: {
       {view.kind === 'done' ? (
         <div className="flex flex-col gap-4">
           <p className="flex items-center gap-2 text-sm font-medium text-ok" role="status">
-            <CheckCircle size={16} aria-hidden /> Ricerca finita. Scegli l’account giusto per ogni servizio.
+            <CheckCircle size={16} aria-hidden /> Ricerca finita. Scegli{' '}
+            {props.only ? 'la Location giusta' : 'l’account giusto per ogni servizio'}.
           </p>
-          {DISCOVERY_SERVICES.map((service) => {
+          {DISCOVERY_SERVICES.filter((s) => !props.only || s === props.only).map((service) => {
             const result = view.discovery[service];
             const chosen = props.picks[service];
             const alreadyGhl = mode === 'scheda' && service === 'ghl' && hasGhlLocation(props.linked);
@@ -419,6 +430,7 @@ export function AccountDiscoveryPanel({
   name,
   website,
   linked = [],
+  only,
   onPick,
   onLinked,
 }: {
@@ -428,6 +440,7 @@ export function AccountDiscoveryPanel({
   name: string;
   website?: string | null;
   linked?: readonly ClientAccount[];
+  only?: 'ghl';
   onPick?: (service: DiscoveryService, candidate: DiscoveryCandidate | null) => void;
   onLinked?: () => void;
 }) {
@@ -486,6 +499,7 @@ export function AccountDiscoveryPanel({
 
   return (
     <AccountDiscoveryView
+      only={only}
       view={viewOf(discovery)}
       mode={mode}
       elapsedMs={elapsedMs}

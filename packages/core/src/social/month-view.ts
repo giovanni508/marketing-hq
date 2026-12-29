@@ -91,6 +91,8 @@ export type DraftProgress = {
 export interface SocialMonthPost {
   draftId: Id;
   channels: SocialPostChannel[];
+  /** I nomi degli account con cui esce; vuoto se si pubblica a mano. */
+  accounts: string[];
   automatic: boolean;
   state: SocialItemState;
   note: string | null;
@@ -195,6 +197,7 @@ function postOf(
   const base = {
     draftId: d.id,
     channels,
+    accounts: (p.account ?? []).filter((a) => channels.includes(a.canale)).map((a) => a.nome),
     automatic,
     note: null,
     url: rows.find((x) => x.publishedUrl)?.publishedUrl ?? null,

@@ -3033,7 +3033,7 @@ export class FixtureDataSource implements DataSource {
       months: wsId === SP ? demoSocialMonths(clientId) : [],
       next: this.clientPlan(ws, ws.clients.find((c) => c.id === clientId) as Client),
       computerOn: true,
-      accounts: ws.accounts.filter((a) => a.clientId === clientId && isSocialAccount(a)),
+      accounts: ws.accounts.filter((a) => a.clientId === clientId && a.service === 'ghl'),
       canLead: this.canManage(ws, clientId),
       canPublish: this.roleIn(ws) === 'capo',
       canPrepare: this.canManage(ws, clientId),
@@ -3044,8 +3044,8 @@ export class FixtureDataSource implements DataSource {
     return Promise.all(
       ws.clients
         .filter((c) => c.status !== 'archived')
-        .map(async ({ id, slug, name }) => ({
-          client: { id, slug, name },
+        .map(async ({ id, slug, name, website }) => ({
+          client: { id, slug, name, website },
           social: await this.getSocialMonths(wsId, id),
           agentsOn: ws.toggles.filter((t) => t.clientId === id && t.enabled).map((t) => t.agentSlug),
           canTurnOn: this.canManage(ws, id),

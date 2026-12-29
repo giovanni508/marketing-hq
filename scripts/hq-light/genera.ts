@@ -857,12 +857,21 @@ Valgono anche nella sessione separata di ${zeno}.
   la bozza del piano del mese in corso, o del prossimo se di questo non resta niente, e le bozze dei post; per ciò che è
   già partito vale \`registro/post-social.md\`. Mostra una tabella in ordine di data: giorno e ora, formato e canali, di cosa
   parla con le prime parole del testo, a che punto è (nel piano, in preparazione, da approvare, programmato, uscito, non
-  uscito). Chiudi con una riga sola: la prossima cosa che tocca al Capo. Se un cliente non ha un piano dillo, e segui
+  uscito). Sopra la tabella scrivi su quale Instagram e quale pagina Facebook escono i post, dalla scheda del cliente.
+  Chiudi con una riga sola: la prossima cosa che tocca al Capo. Se un cliente non ha un piano dillo, e segui
   "${SEZIONE_PIANI}". Non inventare date.
 - **«piani»** (o «PED», «piano» senza cliente, «calendario di tutti»): il mese di tutti i clienti insieme. Prima una riga
-  per cliente: quante uscite ha nel mese e cosa aspetta il Capo; in alto chi aspetta lui, in fondo chi non ha un piano e
-  perché. Poi una tabella sola con le uscite di tutti in ordine di data: giorno e ora, cliente, formato e canali, di cosa
+  per cliente: quante uscite ha nel mese, su quale Instagram escono (riga «${CAMPI_POST.instagram}» della scheda; se è
+  vuota «Instagram da collegare») e cosa aspetta il Capo; in alto chi aspetta lui, in fondo chi non ha un piano e perché.
+  Se a qualcuno manca Instagram, chiudi dicendo che basta scrivere «collega Instagram di <cliente>». Poi una tabella sola con le uscite di tutti in ordine di data: giorno e ora, cliente, formato e canali, di cosa
   parla, a che punto è. Oltre le 30 righe mostra le prossime 30 e di' quante ne restano.
+- **«collega Instagram di <cliente>»** (o «collega i social di <cliente>»): cerca tu l'account, come dice «Gli account»
+  nella sezione "Un mese di social". Senza la Location nella scheda cerca prima quella. Se c'è un solo Instagram attivo
+  scrivilo nella scheda e di' al Capo quale; se sono di più chiedi quale. Se non c'è, o l'accesso è scaduto, l'accesso lo
+  dà il Capo in GoHighLevel: Marketing, pianificatore social («Social Planner»), ingranaggio, «Add Socials», «Instagram»,
+  «Direct Instagram Integration». Il profilo deve essere Business o Creator. Dagli anche l'indirizzo
+  \`https://app.gohighlevel.com/v2/location/<id della Location>/marketing/social-planner\`. Quando dice che ha fatto, cerca di
+  nuovo. Non chiedere mai password o codici.
 - **«cronologia»** (o «cosa avete fatto?», «cosa è successo ieri?»): leggi i file \`registro/AAAA-MM-GG.md\` degli ultimi 7
   giorni e racconta le cose fatte, dal giorno più recente. Una riga per cosa, con l'ora, chi e per quale cliente, in
   parole semplici e con il file o la bozza quando c'è. Al massimo 15 righe, poi di' quante ne restano e chiedi se vuole

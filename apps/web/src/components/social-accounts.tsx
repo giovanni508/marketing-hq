@@ -179,12 +179,15 @@ export function SocialAccounts({
   clientId,
   accounts,
   canManage,
+  autoStart = false,
   onChange,
 }: {
   workspaceId: string;
   clientId: string;
   accounts: readonly ClientAccount[];
   canManage: boolean;
+  /** Chi la apre ha già detto cosa vuole: se non si è mai cercato, si cerca subito. */
+  autoStart?: boolean;
   onChange?: () => void;
 }) {
   const ds = useDataSource();
@@ -195,6 +198,7 @@ export function SocialAccounts({
   const alive = useRef(true);
   const touched = useRef(false);
   const hasLocation = hasGhlLocation(accounts);
+  const first = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -209,7 +213,9 @@ export function SocialAccounts({
     let on = true;
     ds.getSocialAccountSearch(workspaceId, clientId)
       .then((d) => {
-        if (on && d && !touched.current) resume(d);
+        if (!on || touched.current) return;
+        if (d) resume(d);
+        else first.current?.();
       })
       .catch(() => undefined);
     return () => {
@@ -223,6 +229,10 @@ export function SocialAccounts({
     setLinkedNow(null);
     await run(() => ds.startSocialAccountSearch(workspaceId, clientId));
   }
+
+  useEffect(() => {
+    first.current = autoStart ? () => void start() : null;
+  });
 
   async function pick(kind: SocialAccountKind, externalId: string, name: string) {
     if (linking) return;

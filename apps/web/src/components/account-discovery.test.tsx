@@ -90,6 +90,15 @@ describe('pulsante e indicatore di caricamento', () => {
     expect(h).toContain('solo lettura');
   });
 
+  it('solo GoHighLevel, dal foglio di Instagram: niente Meta, né prima né dopo', () => {
+    const start = html({ only: 'ghl', mode: 'scheda' });
+    expect(start).toContain('Trova la Location');
+    const h = html({ only: 'ghl', mode: 'scheda', view: done() });
+    expect(h).toContain('Scegli la Location giusta');
+    expect(h).toContain('data-service="ghl"');
+    for (const x of [start, h]) expect(x).not.toMatch(/Meta|data-service="meta"/);
+  });
+
   it('senza il nome del cliente il pulsante è spento e dice perché', () => {
     const h = html({ missingName: true });
     expect(h).toMatch(/<button[^>]*disabled=""/);

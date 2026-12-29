@@ -30,6 +30,10 @@ export const CHANGE_LABEL: Record<SocialAccountKind, string> = {
   user: 'Cambia utente dei post',
 };
 
+/** Il pianificatore social di quella Location: lì si dà l'accesso a Instagram e Facebook, HQ non può farlo da sé. */
+export const socialPlannerUrl = (locationId: string): string =>
+  `https://app.gohighlevel.com/v2/location/${encodeURIComponent(locationId)}/marketing/social-planner`;
+
 const list = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`;
 

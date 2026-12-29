@@ -361,7 +361,7 @@ export interface SocialMonthsView {
   next: ClientPlan | null;
   /** C'è un computer HQ acceso: senza, ciò che è in coda aspetta. */
   computerOn: boolean;
-  /** Account del pianificatore social già collegati. */
+  /** Gli account GoHighLevel del cliente: la Location e quelli del pianificatore social da cui escono i post. */
   accounts: ClientAccount[];
   /** Può segnare la risposta del cliente (Capo, o Manager che lo segue). */
   canLead: boolean;
@@ -373,7 +373,7 @@ export interface SocialMonthsView {
 
 /** Un cliente nella pagina «Piani», con tutti i suoi mesi (decisione 588). */
 export interface ClientSocialPlans {
-  client: { id: Id; slug: string; name: string };
+  client: { id: Id; slug: string; name: string; website: string | null };
   social: SocialMonthsView;
   /** Slug degli agenti accesi per questo cliente. */
   agentsOn: string[];

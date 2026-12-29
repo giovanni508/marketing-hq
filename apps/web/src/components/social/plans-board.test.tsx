@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
 
 const PILOTA = '00000000-0000-4000-8000-0000000000c1';
 const row = (id: string, name: string): ClientSocialPlans => ({
-  client: { id, slug: id, name },
+  client: { id, slug: id, name, website: null },
   social: {
     months: demoSocialMonths(PILOTA),
     accounts: [],
@@ -74,6 +74,7 @@ describe('i clienti a sinistra', () => {
         total={24}
         picked={picked}
         onPick={() => {}}
+        onConnect={() => {}}
       />,
     );
 
@@ -86,6 +87,27 @@ describe('i clienti a sinistra', () => {
   // il testo per chi ascolta è fuori dal flusso: senza un contenitore fermo allargherebbe la pagina del telefono
   it('la striscia del telefono tiene dentro i testi nascosti', () => {
     expect(html(null)).toMatch(/^<ul class="relative /);
+  });
+
+  // decisione 589: un pulsante dentro un altro non si potrebbe premere
+  it('sotto ogni cliente c’è il suo Instagram, o un pulsante a parte per collegarlo', () => {
+    const h = html(null);
+    expect(h.match(/aria-label="Collega Instagram di [^"]+"/g)).toHaveLength(2);
+    expect(h).not.toMatch(/<button(?:(?!<\/button>).)*<button/);
+    const ig = { service: 'ghl', kind: 'instagram', externalId: 'x', label: 'gelso.prova' };
+    const linked = row('b', 'Il Gelso');
+    linked.social.accounts = [ig as unknown as ClientSocialPlans['social']['accounts'][number]];
+    const one = renderToStaticMarkup(
+      <ClientPlans
+        rows={[rowOf(linked, '2026-12')]}
+        total={1}
+        picked={null}
+        onPick={() => {}}
+        onConnect={() => {}}
+      />,
+    );
+    expect(one).toContain('gelso.prova');
+    expect(one).not.toContain('Collega Instagram');
   });
 
   it('chi aspetta te si vede anche dove resta solo il nome', () => {

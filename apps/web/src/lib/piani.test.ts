@@ -52,7 +52,7 @@ const client = (
   months: SocialMonth[],
   over: Partial<ClientSocialPlans['social']> = {},
 ): ClientSocialPlans => ({
-  client: { id: name.toLowerCase().replaceAll(' ', '-'), slug: name.toLowerCase(), name },
+  client: { id: name.toLowerCase().replaceAll(' ', '-'), slug: name.toLowerCase(), name, website: null },
   social: {
     months,
     accounts: [],

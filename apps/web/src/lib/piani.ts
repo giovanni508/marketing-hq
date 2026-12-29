@@ -15,6 +15,7 @@ import {
   waitingElsewhere,
 } from './piano-cliente.ts';
 import { planLine } from './piano-clienti.ts';
+import { linkedSocial } from './social-accounts.ts';
 import { type Mate, matesOff, monthName, stateText, type Tone } from './social-mese.ts';
 
 export interface AgendaEntry extends PlanEntry {
@@ -57,9 +58,34 @@ export const agendaRange = (rows: readonly ClientSocialPlans[], now: Date) =>
     now,
   );
 
+/** Dove escono i post di un cliente (decisione 589). */
+export interface PostAccounts {
+  /** Il nome dell'account; null: non è collegato. */
+  instagram: string | null;
+  facebook: string | null;
+  /** C'è un utente a nome di cui programmarli: senza, si pubblica a mano anche con gli account collegati. */
+  user: boolean;
+  /** Chi guarda può collegare ciò che manca. */
+  canConnect: boolean;
+}
+
+export function postAccountsOf(r: ClientSocialPlans): PostAccounts {
+  const l = linkedSocial(r.social.accounts);
+  return {
+    instagram: l.instagram ? (l.instagram.name ?? l.instagram.externalId) : null,
+    facebook: l.facebook ? (l.facebook.name ?? l.facebook.externalId) : null,
+    user: l.user !== undefined,
+    canConnect: r.canTurnOn,
+  };
+}
+
+/** Manca Instagram, e chi guarda può collegarlo. */
+export const toConnect = (a: PostAccounts): boolean => a.instagram === null && a.canConnect;
+
 export interface PlanRow {
   id: string;
   name: string;
+  accounts: PostAccounts;
   /** Uscite nel mese che si guarda. */
   n: number;
   text: string;
@@ -104,6 +130,7 @@ export function rowOf(r: ClientSocialPlans, period: string): PlanRow {
   return {
     id: r.client.id,
     name: r.client.name,
+    accounts: postAccountsOf(r),
     n,
     text: here.text,
     tone: here.tone,

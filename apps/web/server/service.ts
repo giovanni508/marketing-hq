@@ -2164,7 +2164,7 @@ export class BackendService {
       }),
     ]);
     return clients.map((client) => ({
-      client: { id: client.id, slug: client.slug, name: client.name },
+      client: { id: client.id, slug: client.slug, name: client.name, website: client.website },
       social: this.socialView(c, client.id, by, plans, devices),
       agentsOn: toggles.filter((t) => t.client_id === client.id).map((t) => String(t.agent_slug)),
       canTurnOn: this.canLead(c, client.id),
@@ -2269,7 +2269,7 @@ export class BackendService {
             timeZone: settings.timezone,
           }),
         );
-        return [a.clientId, { months, accounts: a.accounts.filter(isSocialAccount) }] as const;
+        return [a.clientId, { months, accounts: a.accounts }] as const;
       }),
     );
   }

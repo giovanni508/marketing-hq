@@ -9,6 +9,7 @@ import {
   type SocialMonthsView,
   type SocialStepResult,
 } from '../src/data/types.ts';
+import { postAccountsOf } from '../src/lib/piani.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 
@@ -111,6 +112,29 @@ describe('i piani di tutti i clienti insieme (588)', () => {
     expect((await row())?.agentsOn).not.toContain(SOLE);
     await rt.root.db.pg.query(`update public.clients set status = 'archived' where id = $1`, [id]);
     expect(await row()).toBeUndefined();
+  }, 30_000);
+
+  it('dice su quale Instagram escono i post, appena lo si collega (589)', async () => {
+    const id = await create('Gelateria Neve', { website: 'https://gelateria-neve.example' });
+    const row = async (s = capo) => (await all(s)).find((r) => r.client.id === id) as ClientSocialPlans;
+    expect(postAccountsOf(await row())).toEqual({
+      instagram: null,
+      facebook: null,
+      user: false,
+      canConnect: true,
+    });
+    expect((await row()).client.website).toBe('https://gelateria-neve.example');
+    const link = (kind: string, externalId: string, label: string) =>
+      call(capo, 'linkClientAccount', WS, id, { service: 'ghl', kind, externalId, label });
+    // senza la Location non si collega: il foglio parte da quella
+    expect(await code(link('instagram', 'ig_neve', 'gelateria.neve'))).not.toBe('ok');
+    await link('location', 'loc_neve', 'Gelateria Neve');
+    await link('instagram', 'ig_neve', 'gelateria.neve');
+    await link('user', 'utente_neve', 'Utente di prova');
+    expect(postAccountsOf(await row())).toMatchObject({ instagram: 'gelateria.neve', user: true });
+    // chi guarda soltanto lo legge, ma non lo cambia
+    const pilot = (await all(viewer)).find((r) => r.client.id === PILOT_CLIENT_ID) as ClientSocialPlans;
+    expect(postAccountsOf(pilot).canConnect).toBe(false);
   }, 30_000);
 
   it('di un’altra agenzia non si legge niente', async () => {

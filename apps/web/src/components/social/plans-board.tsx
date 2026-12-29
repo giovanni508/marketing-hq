@@ -3,15 +3,24 @@
 import { cn } from '@hq/ui';
 import { SquaresFour } from '@phosphor-icons/react';
 import { ClientMark } from '@/app/(app)/clienti/_ui';
-import { type AgendaEntry, entryLabel, initialsOf, type PlanRow } from '@/lib/piani';
+import { type AgendaEntry, entryLabel, initialsOf, type PlanRow, toConnect } from '@/lib/piani';
 import { dayName, type PlanDay } from '@/lib/piano-cliente';
 import { monthName, stateText, TONE_COLOR, type Tone } from '@/lib/social-mese';
 import { FORMAT_ICON, tint, WEEKDAYS } from './plan-column';
+import { RowAccount, RowConnect } from './post-accounts';
 
 const dot = (tone: Tone) => ({ background: TONE_COLOR[tone] ?? 'var(--color-off)' });
 
 const rowClass =
-  'flex shrink-0 items-center gap-2.5 rounded-ctl border border-line px-3 text-left transition-colors hover:bg-surface-3/40 aria-pressed:border-line-strong aria-pressed:bg-surface-3 max-w-[15rem] h-11 @min-[45rem]/piani:h-auto @min-[45rem]/piani:w-full @min-[45rem]/piani:max-w-none @min-[45rem]/piani:items-start @min-[45rem]/piani:border-transparent @min-[45rem]/piani:px-2.5 @min-[45rem]/piani:py-2.5';
+  'flex shrink-0 items-center gap-2.5 rounded-ctl border border-line px-3 text-left transition-colors hover:bg-surface-3/40 aria-pressed:border-line-strong aria-pressed:bg-surface-3 @min-[45rem]/piani:hover:bg-transparent @min-[45rem]/piani:aria-pressed:bg-transparent max-w-[15rem] h-11 @min-[45rem]/piani:h-auto @min-[45rem]/piani:w-full @min-[45rem]/piani:max-w-none @min-[45rem]/piani:items-start @min-[45rem]/piani:border-0 @min-[45rem]/piani:bg-transparent @min-[45rem]/piani:px-2.5 @min-[45rem]/piani:py-2.5';
+/** Sul computer si accende tutta la voce, con il suo Instagram: il pulsante da solo ne lascerebbe fuori un pezzo. */
+const itemClass = (on: boolean) =>
+  cn(
+    'shrink-0 @min-[45rem]/piani:rounded-ctl @min-[45rem]/piani:border @min-[45rem]/piani:transition-colors',
+    on
+      ? '@min-[45rem]/piani:border-line-strong @min-[45rem]/piani:bg-surface-3'
+      : '@min-[45rem]/piani:border-transparent @min-[45rem]/piani:hover:bg-surface-3/40',
+  );
 /** Sul telefono i clienti sono una striscia da scorrere: resta il nome, il resto si legge scegliendolo. */
 const wideOnly = 'hidden @min-[45rem]/piani:block';
 
@@ -21,15 +30,18 @@ export function ClientPlans({
   total,
   picked,
   onPick,
+  onConnect,
 }: {
   rows: readonly PlanRow[];
   total: number;
   picked: string | null;
   onPick: (id: string | null) => void;
+  /** Apre il foglio che collega l'Instagram di quel cliente. */
+  onConnect: (id: string) => void;
 }) {
   return (
     <ul className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] @min-[45rem]/piani:mx-0 @min-[45rem]/piani:flex-col @min-[45rem]/piani:gap-0.5 @min-[45rem]/piani:p-1.5">
-      <li className="shrink-0">
+      <li className={itemClass(picked === null)}>
         <button
           type="button"
           aria-pressed={picked === null}
@@ -53,7 +65,7 @@ export function ClientPlans({
         </button>
       </li>
       {rows.map((r) => (
-        <li key={r.id} className="shrink-0">
+        <li key={r.id} className={itemClass(picked === r.id)}>
           <button
             type="button"
             aria-pressed={picked === r.id}
@@ -84,6 +96,11 @@ export function ClientPlans({
                   {r.also.text}
                 </span>
               ) : null}
+              {toConnect(r.accounts) ? null : (
+                <span className={cn(wideOnly, 'mt-1')}>
+                  <RowAccount name={r.accounts.instagram} />
+                </span>
+              )}
             </span>
             {r.mine ? (
               <span className="h-2 w-2 shrink-0 rounded-full bg-signal @min-[45rem]/piani:hidden">
@@ -95,6 +112,12 @@ export function ClientPlans({
               <span className="sr-only"> uscite</span>
             </span>
           </button>
+          {/* un pulsante non sta dentro un altro: questo è sotto la riga, allineato al nome */}
+          {toConnect(r.accounts) ? (
+            <div className={cn(wideOnly, 'pb-2.5 pl-14')}>
+              <RowConnect name={r.name} onConnect={() => onConnect(r.id)} />
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>

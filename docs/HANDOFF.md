@@ -4,9 +4,9 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 
 ## 0. Da dove si riparte (29 dicembre 2026)
 
-- **Online:** tutto fino alla decisione 588 (quattordicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
+- **Online:** tutto fino alla decisione 589 (quindicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
 - **Finito il marchio di HQ Lab (587):** scelto da Giovanni e messo nell'app. Originali, immagini e guida d'uso sono in `docs/marchio/`; il resto è in §7, secondo punto.
-- **Finito sul piano editoriale (PED):** la voce **«Piani» nella barra a sinistra** con il calendario di tutti i clienti (588), la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
+- **Finito sul piano editoriale (PED):** la voce **«Piani» nella barra a sinistra** con il calendario di tutti i clienti (588) e **l'account Instagram di ognuno, con il bottone per collegarlo** (589), la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
 - **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
 - **Come si fa:** i comandi di ogni giorno (controlli, uscita, migrazioni, prove nel browser) sono in §10.
@@ -24,7 +24,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-588** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **589** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-589** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **590** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `marchio/README.md` | Il marchio: quale file usare, colori, misure, cosa non fare. Accanto, tutti i disegni |
@@ -196,6 +196,12 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
+**L'account Instagram in «Piani» (589, ramo `feat/instagram-nei-piani`, 29/12).** Parole di Giovanni: «NElla sezione piani vedi anche l'account ig su cui postare e in caso bottone per collegarlo.»
+- **Com'è.** Il nome dell'Instagram sta sotto ogni cliente a sinistra, sopra il calendario del cliente scelto e nel foglio di ogni uscita. Se manca c'è «Collega Instagram»: apre il foglio «Dove escono i post», che cerca in GoHighLevel e collega.
+- **Dove sta il codice.** Pezzi `apps/web/src/components/social/post-accounts.tsx`; regole `postAccountsOf` e `toConnect` in `apps/web/src/lib/piani.ts`; nomi per ogni uscita `accountNames` in `apps/web/src/lib/social-mese.ts`; ricerca di sempre in `components/social-accounts.tsx` (`autoStart`) e `account-discovery.tsx` (`only="ghl"`).
+- **Da sapere.** L'accesso a Instagram si dà in GoHighLevel: HQ può solo trovarlo e collegarlo. La ricerca la fa il computer HQ, quindi a computer spento non parte. L'indirizzo diretto del pianificatore social (`socialPlannerUrl`) non è confermato da una pagina ufficiale: se su un account vero non apre la pagina giusta, si corregge lì; i passi scritti restano validi.
+- **Light.** «piani» dice l'Instagram di ognuno; «collega Instagram di <cliente>» fa la stessa strada. Non provato con Claude vero.
+
 **«Piani», il calendario social di tutti i clienti (588, ramo `feat/ped-a-sinistra`, 29/12).** Parole di Giovanni: «la sezione dei ped la vorrei sulla sx eprche social è importante» (PED = piano editoriale).
 - **Com'è.** Seconda voce della barra a sinistra, e della barra in basso sul telefono. Clienti a sinistra con chi aspetta te in alto, calendario grande del mese, prossime uscite. Scegliendo un cliente si approva il piano e si segna la sua risposta da lì. Il cliente è quello scelto in alto (`useApp().clientId`); il mese è nell'indirizzo, `/piani?mese=AAAA-MM`.
 - **Dove sta il codice.** Pagina `apps/web/src/app/(app)/piani/page.tsx`; pezzi `apps/web/src/components/social/plans-board.tsx`; logica pura `apps/web/src/lib/piani.ts`; azioni in comune con la scheda del cliente `useSocialActs` in `components/social/use-social.tsx`; server `listSocialPlans` e `socialMonthsBy` in `apps/web/server/service.ts`; letture `packages/db/src/store/social-calendar.ts`.
@@ -310,7 +316,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 6. icona → Riavvia: la finestra resta aperta;
 7. «Chiudi la sessione»: le altre sessioni di Claude Code di Giovanni restano aperte.
 
-**Il mese di social su un cliente vero:** serve il computer HQ acceso, Facebook e Instagram collegati nel pianificatore social di GoHighLevel, la Location agganciata al cliente. Da guardare: se la ricerca trova pagina, Instagram e utente; la forma vera delle risposte di `get-account` e `get-post`; il primo post programmato, su un account di prova.
+**Il mese di social su un cliente vero:** serve il computer HQ acceso, Facebook e Instagram collegati nel pianificatore social di GoHighLevel, la Location agganciata al cliente. Si parte da «Piani», «Collega Instagram» (589). Da guardare: se «Apri GoHighLevel» porta davvero al pianificatore social; se la ricerca trova pagina, Instagram e utente; la forma vera delle risposte di `get-account` e `get-post`; il primo post programmato, su un account di prova.
 
 **La ricerca attiva su un cliente vero (582):** serve il computer HQ acceso. Da guardare: se i nomi di funnel, workflow e moduli arrivano dal GoHighLevel vero, se la conferma riempie la scheda, se il cliente senza Location propone l'account giusto.
 
@@ -450,6 +456,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 16:58 | **Tredicesima uscita online (587)**: `main` e `review/produzione` a `30e8de8`. Dal sito: icone, porte e logo nuovi, pagine senza accesso senza errori da computer e da telefono. Trovato e corretto dopo la prima pubblicazione: l'anteprima dei link puntava a `localhost`, perché Turborepo nascondeva `HQ_APP_URL` alla costruzione; ora l'indirizzo è giusto e l'immagine si scarica. Dopo la correzione rifatte solo le prove toccate, i tipi e la costruzione. **Non provato:** online con un accesso vero, l'anteprima dentro WhatsApp o Slack, l'icona su un telefono con l'app già installata. |
 | 2026-12-29 17:56 | **«Piani» nella barra a sinistra (588)**, sul ramo `feat/ped-a-sinistra`: il calendario social di tutti i clienti, con la scelta del cliente e l'approvazione da lì. Light: «piani» e «PED». Nel browser, con cinque piani di prova: scelta del cliente, apertura di un'uscita, «+2», approvazione del piano, ritorno indietro; da 360 a 1920 px. Trovati e corretti: chiavi doppie tra clienti, pagina che scorreva di lato sul telefono. Prove: core 1141, db 901, agents 354, runtime 414, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15 verdi. Web: 7 prove e un avvio cadute per tempo scaduto col PC carico (tre gruppi insieme), rifatte da sole a PC libero tutte verdi. |
 | 2026-12-29 18:03 | **Quattordicesima uscita online (588)**: `main` e `review/produzione` a `35afba2`, hq-Light a `188ca8f` (clone nuovo uguale all'originale). Dal sito: `/piani` risponde, il testo nuovo c'è, senza accesso i dati non si leggono, nessun errore da computer e da telefono. Non provati: la pagina con un accesso vero e «piani» nella light con Claude vero. |
+| 2026-12-29 23:25 | **L'account Instagram in «Piani» (589)**, sul ramo `feat/instagram-nei-piani`: il nome sotto ogni cliente, sopra il calendario e nel foglio di ogni uscita; «Collega Instagram» se manca. Light: «collega Instagram di <cliente>». Nel browser, con Claude finto: giro completo da computer (ricerca della Location, Instagram trovato e collegato da solo) e da telefono; foto da 360 a 1920 px. Prove: core 1142, db 901, agents 355, runtime 414, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15, web 1510. Due prove web cadute per tempo scaduto e una del montaggio saltata col PC carico (tre gruppi insieme), rifatte da sole tutte verdi. Non provati: una ricerca vera in GoHighLevel e il link diretto al pianificatore social. |
 
 ## 10. Ricette di ogni giorno
 

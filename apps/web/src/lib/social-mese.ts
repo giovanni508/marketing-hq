@@ -3,6 +3,7 @@
  * stati li calcola `socialMonth`, i permessi li ricontrolla il server.
  */
 import {
+  type ClientAccount,
   DEFAULT_TIME_ZONE,
   itemInstant,
   type SocialItemState,
@@ -14,6 +15,7 @@ import {
 } from '@hq/core/browser';
 import type { SocialMonthsView } from '../data/types.ts';
 import { monthChoices, monthName } from './launch.ts';
+import { linkedSocial } from './social-accounts.ts';
 
 export type Tone = 'signal' | 'info' | 'ok' | 'bad' | 'quiet';
 export const TONE_COLOR: Record<Tone, string | undefined> = {
@@ -51,6 +53,14 @@ export const stateText = (s: SocialItemState) => STATE[s];
 /** «Reel su Facebook e Instagram». */
 export const itemKind = (i: Pick<SocialMonthItem, 'format' | 'channels'>): string =>
   `${socialFormatName(i.format)} su ${socialChannelNames(i.channels)}`;
+
+/** I nomi degli account con cui esce: quelli scritti nei post o, finché non ci sono, quelli collegati adesso. */
+export function accountNames(i: SocialMonthItem, accounts: readonly ClientAccount[]): string[] {
+  const posts = i.posts.filter((p) => p.state !== 'refused');
+  if (posts.length > 0) return posts.flatMap((p) => p.accounts);
+  const linked = linkedSocial(accounts);
+  return i.channels.flatMap((c) => linked[c]?.name ?? []);
+}
 
 // ------------------------------------------------------------ i quattro passi
 export interface MonthStep {

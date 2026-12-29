@@ -12,7 +12,7 @@ PRIMA DI TUTTO
 
 COSA FARE ADESSO
 Non c'è niente a metà. Il marchio di HQ Lab è scelto e online (587): guida e disegni in docs/marchio/, come ritoccarlo in HANDOFF §7, secondo punto. Se serve materiale nuovo con il logo, parti da quei file e non ridisegnarlo.
-Il piano editoriale (Giovanni lo chiama anche «PED») è online: voce «Piani» nella barra a sinistra con il calendario di tutti i clienti (588), colonna a sinistra nella pagina di ogni cliente (584), uno per ogni cliente che parte da solo (585), scritto sempre da Sole (586). Per Giovanni sarà il fulcro del software. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7 alla voce 584: miniature vere delle immagini e spostare un'uscita trascinandola.
+Il piano editoriale (Giovanni lo chiama anche «PED») è online: voce «Piani» nella barra a sinistra con il calendario di tutti i clienti (588) e il loro account Instagram, da collegare da lì se manca (589), colonna a sinistra nella pagina di ogni cliente (584), uno per ogni cliente che parte da solo (585), scritto sempre da Sole (586). Per Giovanni sarà il fulcro del software. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7 alla voce 584: miniature vere delle immagini e spostare un'uscita trascinandola.
 Appena il computer HQ torna acceso, guarda per prima cosa se il primo piano automatico va a buon fine (HANDOFF §8).
 
 COME LAVORARE CON GIOVANNI

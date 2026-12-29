@@ -186,6 +186,17 @@ describe('il mese di social', () => {
     expect(state({ drafts: [sent(-1)], posts: hand })).toBe('scheduled');
   });
 
+  it('ogni post dice con quali account esce, solo per i canali che restano suoi', () => {
+    const account = [
+      { id: 'fb', canale: 'facebook', nome: 'Pagina finta' },
+      { id: 'ig', canale: 'instagram', nome: 'ig.finto' },
+    ];
+    const names = (drafts: Draft[]) => month({ drafts }).items[0]?.posts.map((p) => p.accounts);
+    expect(names([post('a', {}, { account })])).toEqual([['Pagina finta', 'ig.finto']]);
+    expect(names([post('a')])).toEqual([[]]);
+    expect(names([post('a', {}, { account, canali: ['instagram'] })])).toEqual([['ig.finto']]);
+  });
+
   it('uscito su tutti i canali, o solo su alcuni: si legge dove manca e perché', () => {
     const url = 'https://www.facebook.com/p/1';
     const out = month({
