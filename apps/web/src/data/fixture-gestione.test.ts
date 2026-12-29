@@ -31,7 +31,12 @@ describe('Nuovo cliente nella demo', () => {
     });
     expect(r.client.slug).toBe('pizzeria-ancora');
     expect(r.client.status).toBe('onboarding');
-    expect(r.enabledAgents.map((a) => a.slug).sort()).toEqual(['alfred', 'charles-xavier', 'victor-stone']);
+    expect(r.enabledAgents.map((a) => a.slug).sort()).toEqual([
+      'alfred',
+      'charles-xavier',
+      'victor-stone',
+      'wanda-maximoff',
+    ]);
     expect(r.chatChannel).toBe(`cliente:${r.client.id}`);
     expect(r.drive).toBe('done');
     const d = await capo.getClientDetail(SP, 'pizzeria-ancora');

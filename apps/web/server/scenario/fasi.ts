@@ -237,9 +237,14 @@ async function p1(a: Ambiente): Promise<void> {
     name: 'Senza Meta Demo',
   });
   await a.chiama(a.capo, 'setClientAgent', WS, senzaMeta.client.id, 'tony-stark', true);
-  // il computer lo rifiuterebbe comunque: l'app lo dice subito, senza mettere in coda niente
+  // il computer lo rifiuterebbe comunque: l'app lo dice subito, senza mettere in coda niente. Conta il lavoro, non
+  // l'agente (decisione 585): i testi degli annunci si preparano anche senza Meta
   const rifiuto = await codice(
-    a.chiama(a.capo, 'launchAgent', WS, { agentSlug: 'tony-stark', clientId: senzaMeta.client.id }),
+    a.chiama(a.capo, 'launchAgent', WS, {
+      agentSlug: 'tony-stark',
+      automationId: 'tony-stark.refresh-creativita',
+      clientId: senzaMeta.client.id,
+    }),
   );
   a.atteso('P1', 'senza-account-meta-non-si-lancia', rifiuto === 'blocked', rifiuto);
   await lancia(a, 'P1', { agentSlug: 'alfred', automazione: 'classificazione-settore' });

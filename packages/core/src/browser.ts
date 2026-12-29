@@ -16,6 +16,8 @@ export { isClaudeLimitText } from './executor/limit.ts';
 export * from './guard/browser-rules.ts';
 // da quale bozza approvata parte un lavoro (decisione 552)
 export * from './jobs/after-approval.ts';
+// il piano di ogni cliente (decisione 585)
+export { isClientKnown } from './jobs/automation-state.ts';
 // orario di un lavoro automatico, con l'ora del briefing scelta dall'agenzia (decisione 551)
 export * from './jobs/schedule-spec.ts';
 // immagini e video generati dopo l'ok: piano ed esito della bozza (decisione 554)
@@ -32,6 +34,7 @@ export * from './runner/public-event.ts';
 export * from './runner/sms.ts';
 export * from './runner/station.ts';
 export * from './runner/web-research.ts';
+export * from './social/client-plan.ts';
 // mese del piano editoriale: la stessa regola di chi lancia (decisione 541)
 export * from './social/flow.ts';
 // un post con il pianificatore social di GoHighLevel (decisione 562)

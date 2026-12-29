@@ -131,8 +131,10 @@ export interface SocialMonth {
   clientNotes: string | null;
   /** La bozza del piano: da approvare, o approvata. */
   planDraftId: Id | null;
-  /** Sole sta scrivendo il piano. */
+  /** Sole sta scrivendo il piano, o è in coda per farlo. */
   writing: boolean;
+  /** Il lavoro è ancora in coda: nessun computer l'ha preso. */
+  waiting: boolean;
   items: SocialMonthItem[];
   /** Post da pubblicare a mano che adesso si possono programmare da soli: gli account sono arrivati dopo. */
   canRelink: number;
@@ -149,6 +151,8 @@ export interface SocialMonthInput {
   progress(draft: Draft): DraftProgress;
   /** Automazioni di questo cliente in coda o al lavoro. */
   working: ReadonlySet<string>;
+  /** Il piano di questo mese è in coda e nessun computer l'ha ancora preso. */
+  planQueued?: boolean;
   now: Date;
   timeZone?: string;
 }
@@ -282,13 +286,15 @@ function itemOf(item: SocialPlanItem, input: SocialMonthInput, mine: readonly Dr
     }
     return { ...base, state: 'media_failed', note: mediaNote(d, item, progress) };
   }
-  if (!input.plan || !PRODUCING.includes(input.plan.status)) return { ...base, state: 'planned', note: null };
+  if (!input.plan || !AGREED_PLAN.includes(input.plan.status))
+    return { ...base, state: 'planned', note: null };
   if (input.working.has(reel ? REEL_AUTOMATION : VISUALS_AUTOMATION))
     return { ...base, state: 'making', note: null };
   return { ...base, state: 'missing', note: d?.decisionReason ?? null };
 }
 
-const PRODUCING: readonly SocialPlanStatus[] = [
+/** Il cliente ha detto sì: da qui in poi il piano non si riscrive. */
+export const AGREED_PLAN: readonly SocialPlanStatus[] = [
   'client_approved',
   'production',
   'content_review',
@@ -307,7 +313,7 @@ export function socialMonth(input: SocialMonthInput): SocialMonth {
     .sort(newest);
   const pending = planDrafts.find((d) => d.status === 'pending') ?? null;
   const status = plan?.status ?? 'draft';
-  const early = !PRODUCING.includes(status) && status !== 'cancelled';
+  const early = !AGREED_PLAN.includes(status) && status !== 'cancelled';
   // finché si discute, si guarda la proposta che aspetta; dal sì in poi, la versione che il cliente ha approvato
   const proposal = early && pending ? editorialItems(pending.payload, timeZone).items : [];
   const mine = plan ? input.drafts.filter((d) => planIdOf(d) === plan.id) : [];
@@ -343,6 +349,7 @@ export function socialMonth(input: SocialMonthInput): SocialMonth {
     clientNotes: status === 'client_changes_requested' ? (plan?.clientNotes ?? null) : null,
     planDraftId: pending?.id ?? approvedDraft(planDrafts, period)?.id ?? null,
     writing: early && input.working.has(PLAN_AUTOMATION),
+    waiting: early && input.working.has(PLAN_AUTOMATION) && input.planQueued === true,
     items,
     canRelink: items.flatMap((i) => i.posts).filter(linked).length,
   };

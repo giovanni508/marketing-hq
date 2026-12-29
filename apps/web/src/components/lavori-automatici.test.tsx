@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AutomationsOverview } from '@/data/types';
-import { AutomationsOff, AutomationsPanelView } from './lavori-automatici';
+import { AutomationsOff, AutomationsPanelView, ClientPlansPanelView } from './lavori-automatici';
 
 const item = (n: number): AutomationsOverview['items'][number] => ({
   agentSlug: 'bruce-banner',
@@ -13,6 +13,7 @@ const item = (n: number): AutomationsOverview['items'][number] => ({
 });
 const overview = (over: Partial<AutomationsOverview> = {}): AutomationsOverview => ({
   onSince: null,
+  clientPlans: true,
   perWeek: 12,
   items: [item(1), item(2)],
   canManage: true,
@@ -20,6 +21,24 @@ const overview = (over: Partial<AutomationsOverview> = {}): AutomationsOverview 
 });
 const draw = (over: Partial<AutomationsOverview> = {}) =>
   renderToStaticMarkup(<AutomationsPanelView o={overview(over)} onSwitch={vi.fn()} />);
+
+describe('Team → Agenzia: un piano per ogni cliente', () => {
+  const plans = (over: Partial<AutomationsOverview> = {}) =>
+    renderToStaticMarkup(<ClientPlansPanelView o={overview(over)} onSwitch={vi.fn()} />);
+  it('il Capo ha l’interruttore e legge cosa fa, quando e chi lo paga', () => {
+    const html = plans();
+    expect(html).toContain('Acceso per tutta l’agenzia');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).toContain('dal giorno 20');
+    expect(html).toContain('usa il piano Claude di chi ha il computer acceso');
+    expect(plans({ clientPlans: false })).toContain('Spento per tutta l’agenzia');
+  });
+  it('gli altri leggono solo com’è', () => {
+    const html = plans({ canManage: false, clientPlans: false });
+    expect(html).not.toContain('role="switch"');
+    expect(html).toContain('Spento');
+  });
+});
 
 describe('Team → Agenzia: lavori a orario', () => {
   it('spenti: il Capo ha l’interruttore e vede prima quanto lavorerebbero', () => {

@@ -114,6 +114,8 @@ type Can = Pick<SocialMonthsView, 'canLead' | 'canPublish' | 'canPrepare'> & {
   off?: readonly Mate[];
   /** Può accenderli chi guarda. */
   canTurnOn?: boolean;
+  /** C'è un computer HQ acceso: se no, ciò che è in coda aspetta. */
+  computerOn?: boolean;
 };
 
 const names = (m: readonly Mate[]) => m.map((x) => x.name).join(' e ');
@@ -184,6 +186,17 @@ export function todosOf(m: SocialMonth, can: Can): Todo[] {
 
 function writeTodo(m: SocialMonth, can: Can): Todo {
   const again = m.clientNotes !== null;
+  if (m.waiting)
+    return {
+      key: 'write',
+      text: again ? 'La riscrittura del piano è in coda.' : 'Il piano è in coda.',
+      detail:
+        can.computerOn === false
+          ? 'Il computer HQ è spento: appena si accende, Sole comincia.'
+          : 'Sole comincia appena si libera.',
+      tone: 'info',
+      act: null,
+    };
   if (m.writing)
     return {
       key: 'write',

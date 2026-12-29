@@ -65,6 +65,7 @@ import {
   renderMetaScopeNote,
 } from '../guard/meta-scope.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
+import { needsMetaAccount } from '../jobs/automation-state.ts';
 import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
 import { driveLinkOf, drivePath, findClientFile } from '../media/drive-path.ts';
 import { mediaType } from '../media/file-type.ts';
@@ -656,7 +657,12 @@ export class Runner {
             })),
           }
         : null;
-    const meta = await this.checkMeta(manifest, req.clientId, opened?.scope ?? null);
+    const meta = await this.checkMeta(
+      manifest,
+      req.clientId,
+      opened?.scope ?? null,
+      needsMetaAccount(manifest, { automation, approvedAction }),
+    );
     const mailbox = await this.checkMailbox(manifest, automation, req);
     const excludeConnectors = [...meta.exclude, ...mailbox.exclude, ...(this.d.excludeConnectors ?? [])];
     let realServerNames: readonly string[] = [];
@@ -1913,17 +1919,17 @@ export class Runner {
   /**
    * Meta con il connettore UFFICIALE (decisione 481): la persona vede tutti gli ad account a cui ha accesso, quindi non
    * c'è un collegamento da confrontare prima della run. Servono gli ad account agganciati al cliente: la guardia
-   * (`metaScope`) ammette solo le chiamate che li contengono. Senza nessun ad account, Meta obbligatorio = run rifiutata
-   * (`meta_account_missing`), facoltativo = escluso. Senza cliente ma con la situazione di HQ (decisione 550) valgono gli
+   * (`metaScope`) ammette solo le chiamate che li contengono. Senza nessun ad account, Meta obbligatorio per questo
+   * lavoro (`needsMetaAccount`) = run rifiutata (`meta_account_missing`), altrimenti = escluso. Senza cliente ma con la situazione di HQ (decisione 550) valgono gli
    * ad account di tutti i clienti che ci sono dentro.
    */
   private async checkMeta(
     manifest: LoadedAgent['manifest'],
     clientId: Id | null,
     scope: SituationScope | null,
+    required: boolean,
   ): Promise<{ exclude: string[]; note: string | null; adAccounts: string[] }> {
-    const required = manifest.requires.mcp.includes('meta-ads');
-    if (!required && !manifest.requires.optionalMcp.includes('meta-ads'))
+    if (![...manifest.requires.mcp, ...manifest.requires.optionalMcp].includes('meta-ads'))
       return { exclude: [], note: null, adAccounts: [] };
     if (!clientId && scope) {
       const all = [...new Set(scope.clients.flatMap((c) => c.adAccounts.map((a) => a.id)))];
@@ -1945,9 +1951,16 @@ export class Runner {
       .map((a) => normMetaAccount(a.externalId))
       .filter((a) => a !== '');
     if (linked.length > 0) return { exclude: [], note: null, adAccounts: [...new Set(linked)] };
-    const msg = `${manifest.name} lavora su Meta ma il cliente non ha un ad account agganciato: aggancia l'ad account al cliente (Rileva account) e rilancia.`;
-    if (required) throw new RunnerRefusal('meta_account_missing', msg);
-    return { exclude: ['meta-ads'], note: msg, adAccounts: [] };
+    if (required)
+      throw new RunnerRefusal(
+        'meta_account_missing',
+        `${manifest.name} lavora su Meta ma il cliente non ha un ad account agganciato: aggancia l'ad account al cliente (Rileva account) e rilancia.`,
+      );
+    return {
+      exclude: ['meta-ads'],
+      note: 'Il cliente non ha un ad account agganciato: strumenti Meta esclusi, questo lavoro si fa senza.',
+      adAccounts: [],
+    };
   }
 
   /**

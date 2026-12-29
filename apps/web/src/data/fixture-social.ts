@@ -3,7 +3,10 @@
  * aspetta la risposta del cliente. Testi inventati; il giorno «di oggi» degli esempi è il 18 dicembre 2026.
  */
 import {
+  type ClientPlan,
+  clientPlan,
   DEFAULT_TIME_ZONE,
+  defaultSocialPeriod,
   itemInstant,
   PILOT_CLIENT_ID,
   type SocialItemState,
@@ -268,7 +271,7 @@ const itemsOf = (period: string, rows: readonly Row[]): SocialMonthItem[] =>
 /** I mesi di un cliente di esempio: solo il cliente pilota ha un piano, gli altri mostrano come si comincia. */
 export function demoSocialMonths(clientId: string): SocialMonth[] {
   if (clientId !== PILOT_CLIENT_ID) return [];
-  const base = { clientNotes: null, planDraftId: null, writing: false, canRelink: 0 };
+  const base = { clientNotes: null, planDraftId: null, writing: false, waiting: false, canRelink: 0 };
   return [
     {
       ...base,
@@ -287,6 +290,25 @@ export function demoSocialMonths(clientId: string): SocialMonth[] {
       items: itemsOf('2027-01', GENNAIO),
     },
   ];
+}
+
+/** A che punto è il piano di un cliente di esempio per il mese che conta adesso (decisione 585). */
+export function demoClientPlan(
+  clientId: string,
+  now: Date,
+  c: { agentOn: boolean; known: boolean; automatic: boolean },
+): ClientPlan {
+  const period = defaultSocialPeriod(now);
+  const month = demoSocialMonths(clientId).find((m) => m.period === period);
+  return clientPlan({
+    period,
+    status: month?.status ?? null,
+    saved: month?.items.length ?? 0,
+    proposal: null,
+    job: null,
+    tried: false,
+    ...c,
+  });
 }
 
 /** Un post di questi non è una bozza vera: non si approva da nessuna parte. */

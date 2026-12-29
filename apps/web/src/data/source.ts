@@ -511,6 +511,8 @@ export interface DataSource {
   getAutomations(workspaceId: Id): Promise<AutomationsOverview>;
   /** Solo il Capo. Da spenti si annullano anche quelli già in coda; ciò che segue un ok parte comunque. */
   setAutomations(workspaceId: Id, on: boolean): Promise<void>;
+  /** «Un piano per ogni cliente» (decisione 585), solo il Capo. Da spento si annullano i piani in coda che nessuno ha chiesto. */
+  setClientPlans(workspaceId: Id, on: boolean): Promise<void>;
 
   // Google Drive dell'agenzia: il client OAuth "App desktop" (decisioni 364-371; tempo reale: argomenti `settings`, `activity`)
   /** Tutti i membri: configurato sì/no e ID mascherato (il Capo anche l'ID intero); il secret non torna mai indietro. */

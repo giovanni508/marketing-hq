@@ -9,6 +9,7 @@ import type { ClientDetail, SocialMonthsView, SocialStepResult } from '@/data/ty
 import { useApp } from '@/lib/app-context';
 import { useNow } from '@/lib/hooks';
 import { entriesOf, firstTodo, type PlanEntry, periodOf, startPeriod } from '@/lib/piano-cliente';
+import { emptyPlan } from '@/lib/piano-clienti';
 import { approvedPostsText, freeMonths, type Mate, matesOff } from '@/lib/social-mese';
 import { ItemSheet } from './item-sheet';
 import type { MonthActs } from './month-view';
@@ -40,7 +41,15 @@ export function planNeedsYou({ can, period, free }: Pick<ClientSocial, 'can' | '
   if (!can) return false;
   const month = can.months.find((m) => m.period === period);
   if (month) return firstTodo(month, can)?.act != null;
-  return can.canPrepare && (can.months.length === 0 || free.months.includes(period));
+  if (can.next?.period === period)
+    return (
+      emptyPlan(can.next, {
+        computerOn: can.computerOn,
+        canPrepare: can.canPrepare,
+        canEditClient: can.canTurnOn,
+      })?.main === true
+    );
+  return can.canPrepare && free.months.includes(period);
 }
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;

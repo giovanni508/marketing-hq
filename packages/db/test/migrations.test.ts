@@ -79,12 +79,17 @@ describe('seed', () => {
     ).toBe(2);
   });
 
-  it('cliente pilota: accesi solo Charles Xavier, Victor Stone e Alfred', async () => {
+  it('cliente pilota: accesi solo Charles Xavier, Victor Stone, Alfred e Sole', async () => {
     const r = await db.pg.query<{ agent_slug: string }>(
       `select agent_slug from public.client_agents where client_id = $1 and enabled order by agent_slug`,
       [CLIENT],
     );
-    expect(r.rows.map((x) => x.agent_slug)).toEqual(['alfred', 'charles-xavier', 'victor-stone']);
+    expect(r.rows.map((x) => x.agent_slug)).toEqual([
+      'alfred',
+      'charles-xavier',
+      'victor-stone',
+      'wanda-maximoff',
+    ]);
     const all = await db.pg.query(`select 1 from public.client_agents where client_id = $1`, [CLIENT]);
     expect(all.rows).toHaveLength(19);
     const feed = await db.pg.query(`select 1 from public.activity_feed`);
@@ -105,7 +110,7 @@ describe('seed', () => {
         throw Object.assign(new Error('rollback'), { n: r.rows[0]!.n });
       })
       .catch((e: { n: number }) => e.n);
-    expect(enabled).toBe(3);
+    expect(enabled).toBe(4);
   });
 });
 

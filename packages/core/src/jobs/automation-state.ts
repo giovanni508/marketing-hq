@@ -1,4 +1,4 @@
-import type { AgentManifest, AutomationSpec, Id } from '../contracts/index.ts';
+import type { ActionSpec, AgentManifest, AutomationSpec, Id } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /** Ciò che decide se un'automazione parte per un cliente (decisione 551). */
@@ -10,6 +10,36 @@ export interface AutomationClientState {
   overrides: ReadonlyMap<string, boolean>;
   /** Id e nome dell'account servono a chi legge più clienti insieme (decisione 550), non ai lavori automatici. */
   accounts: ReadonlyArray<{ service: string; kind: string; externalId?: string; label?: string | null }>;
+  /** Di questo cliente si sa abbastanza per scrivere qualcosa di suo (decisione 585). */
+  known: boolean;
+}
+
+/** Ciò che dice chi è un cliente. Vanno bene anche i nomi delle colonne del database. */
+export interface ClientBasics {
+  website?: unknown;
+  description?: unknown;
+  brandVoice?: unknown;
+  services?: unknown;
+  priceList?: unknown;
+  offers?: unknown;
+  /** Quanti settori ha. */
+  sectors: number;
+}
+
+/**
+ * Basta una cosa sola: settore, sito, descrizione, servizi, listino, offerte o tono. Con il solo nome un piano sarebbe
+ * inventato, uguale per chiunque: prima si completano i dati (decisione 585).
+ */
+export function isClientKnown(c: ClientBasics): boolean {
+  const said = (v: unknown): boolean =>
+    typeof v === 'string'
+      ? v.trim() !== ''
+      : Array.isArray(v)
+        ? v.length > 0
+        : typeof v === 'object' && v !== null && Object.keys(v).length > 0;
+  return (
+    c.sectors > 0 || [c.website, c.description, c.brandVoice, c.services, c.priceList, c.offers].some(said)
+  );
 }
 
 /**
@@ -30,20 +60,39 @@ export function storeStateReader(store: Pick<HqStore, 'clients' | 'clientExtras'
       clients
         .filter((c) => c.status === 'active' || c.status === 'onboarding')
         .map(async (c) => {
-          const [toggles, overrides, accounts] = await Promise.all([
+          const [toggles, overrides, accounts, sectors] = await Promise.all([
             store.clients.listAgentToggles(c.id),
             store.clients.listAutomationOverrides(c.id),
             store.clientExtras.listAccounts(c.id),
+            store.clientExtras.listSectors(c.id),
           ]);
           return {
             clientId: c.id,
             agents: new Map(toggles.map((t) => [t.agentSlug, t.enabled])),
             overrides: new Map(overrides.map((o) => [o.automationId, o.enabled])),
             accounts,
+            known: isClientKnown({ ...c, sectors: sectors.length }),
           };
         }),
     );
   };
+}
+
+/**
+ * Il lavoro ha bisogno dell'account pubblicitario Meta del cliente (decisione 585). Conta il lavoro, non l'agente: Sole
+ * ha Meta tra i connettori obbligatori per il report, ma il piano editoriale lo scrive senza. Di una bozza approvata
+ * conta il connettore dell'azione; un lancio libero può usare tutto ciò che l'agente richiede.
+ */
+export function needsMetaAccount(
+  manifest: Pick<AgentManifest, 'requires'>,
+  work: {
+    automation?: Pick<AutomationSpec, 'tools'> | null;
+    approvedAction?: Pick<ActionSpec, 'connector'> | null;
+  },
+): boolean {
+  if (!manifest.requires.mcp.includes('meta-ads')) return false;
+  if (work.approvedAction?.connector) return work.approvedAction.connector === 'meta-ads';
+  return work.automation ? work.automation.tools.includes('meta-ads') : true;
 }
 
 /** Strumenti interni: non sono una fonte di dati del cliente. */

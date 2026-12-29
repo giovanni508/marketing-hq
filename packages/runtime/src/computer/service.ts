@@ -25,6 +25,7 @@ import {
   createClaudeCodeRepository,
   createClaudeLoginRepository,
   createDraftOutcomeRepository,
+  createPlanProgressReader,
   createPlanStepsReader,
   createStyleRepository,
   createSupabaseRealtimeBridge,
@@ -332,6 +333,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         states: createAutomationStateReader(gateway),
         userId: o.userId as Id,
         planSteps: createPlanStepsReader(gateway),
+        planProgress: createPlanProgressReader(gateway),
       });
     },
     // esiti delle bozze su Drive (decisioni 448 e 450): con la sessione della persona, sul Drive di quell'agenzia

@@ -20,6 +20,7 @@ import {
   type ClientDetailsPatch,
   type ClientImport,
   type ClientImportSource,
+  type ClientPlan,
   type ClientProfilePatch,
   type ClientProfileView,
   type ClientResearch,
@@ -77,6 +78,7 @@ import {
   type NewClientAccount,
   type NewWorkspaceInput,
   needsMailboxOwner,
+  needsMetaAccount,
   nextFireOf,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PLAN_AUTOMATION,
@@ -131,6 +133,7 @@ import {
   createAutomationStateReader,
   createClaudeCodeRepository,
   createClaudeLoginRepository,
+  createClientPlansReader,
   createClientProfileRepository,
   createPlanRunRepository,
   createPlanStepsReader,
@@ -316,11 +319,11 @@ export interface SessionIdentity {
 }
 
 /**
- * Il computer rifiuta la run di un agente che lavora su Meta se il cliente non ha un ad account agganciato
- * (`meta_account_missing`): si dice al lancio, invece di mettere in coda un lavoro che verrà saltato (decisione 536).
+ * Il computer rifiuta un lavoro che usa Meta se il cliente non ha un ad account agganciato (`meta_account_missing`): si
+ * dice al lancio, invece di mettere in coda un lavoro che verrà saltato (decisione 536).
  */
 function metaAccountBlockers(entry: AgentCatalogEntry, accounts: readonly ClientAccount[] | null): string[] {
-  if (!accounts || !entry.connectors.required.includes('meta-ads')) return [];
+  if (!accounts) return [];
   if (accounts.some((a) => a.service === 'meta-ads' && a.kind === 'ad_account')) return [];
   return [
     `${entry.name} lavora su Meta ma il cliente non ha un ad account agganciato: aggancialo dalla scheda del cliente e rilancia.`,
@@ -400,6 +403,10 @@ export class BackendService {
   private async devices(ws: Id): Promise<Device[]> {
     const rows = await this.gw.select('devices', { where: [f.eq('workspace_id', ws)] });
     return parseRows(Device, rows);
+  }
+  /** Il computer è acceso adesso. In simulazione è un Worker di questo server: lo è sempre. */
+  private isOnline(d: Device): boolean {
+    return this.rt.simulated || Date.now() - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000;
   }
   private async myDevice(ws: Id): Promise<Device | null> {
     return (await this.devices(ws)).find((d) => d.userId === this.userId) ?? null;
@@ -927,11 +934,12 @@ export class BackendService {
 
   async listClients(ws: Id): Promise<ClientSummary[]> {
     const c = await this.ctx(ws);
-    const [clients, sectors, researches] = await Promise.all([
+    const [clients, sectors, researches, plans] = await Promise.all([
       this.store.clients.list(ws),
       this.sectorNodes(ws),
       // un segno in più nell'elenco: se non si legge, i clienti si vedono lo stesso
       this.store.clientResearches.list(ws).catch((): ClientResearch[] => []),
+      this.clientPlans(ws).catch(() => new Map<Id, ClientPlan>()),
     ]);
     const researchOf = new Map(researches.map((r) => [r.clientId, r]));
     return Promise.all(
@@ -956,9 +964,17 @@ export class BackendService {
           driveLinked: folders.some((x) => x.isRoot),
           accountsOk: accounts.filter((a) => !isSocialAccount(a)).length >= 2,
           research: researchMark(researchOf.get(client.id)),
+          plan: plans.get(client.id) ?? null,
+          canStartPlan: this.canLead(c, client.id),
         };
       }),
     );
+  }
+
+  /** A che punto è il piano di ogni cliente, o di uno solo, per il mese che conta adesso (decisione 585). */
+  private async clientPlans(ws: Id, clientId?: Id): Promise<Map<Id, ClientPlan>> {
+    const settings = await this.store.workspaces.getSettings(ws);
+    return createClientPlansReader(this.gw)({ workspaceId: ws, settings, ...(clientId ? { clientId } : {}) });
   }
 
   private lights(statuses: { connectorId: string; light: Light }[]): Record<string, Light> {
@@ -1156,12 +1172,26 @@ export class BackendService {
   }
 
   // ------------------------------------------------------------ Agenti
+  /**
+   * Conta il lavoro, non l'agente (decisione 585): Sole ha Meta tra i connettori obbligatori per il report, ma il piano
+   * editoriale lo scrive senza.
+   */
+  private usesMeta(entry: AgentCatalogEntry, automationId: string | null): boolean {
+    const manifest = this.rt.manifests.get(entry.slug)?.manifest;
+    if (!manifest) return entry.connectors.required.includes('meta-ads');
+    return needsMetaAccount(manifest, {
+      automation: manifest.automations.find((a) => a.id === automationId) ?? null,
+    });
+  }
+
   private launchBlockers(
     c: Ctx,
     entry: AgentCatalogEntry,
     clientId: Id | null,
     toggleOn: boolean | null,
     needs: AgentConnectorNeed[],
+    /** Il lavoro usa Meta: se no, che manchi non lo ferma. */
+    meta: boolean,
   ): string[] {
     const out: string[] = [];
     if (c.role === 'viewer') out.push('Il tuo ruolo (Viewer) è di sola lettura.');
@@ -1171,7 +1201,8 @@ export class BackendService {
       if (!this.assigned(c, clientId) && c.role !== 'capo') out.push('Questo cliente non è assegnato a te.');
     }
     for (const n of needs)
-      if (n.required && (n.light === 'grey' || n.light === 'red')) out.push(n.reason ?? `Manca ${n.name}.`);
+      if (n.required && (n.light === 'grey' || n.light === 'red') && (meta || n.id !== 'meta-ads'))
+        out.push(n.reason ?? `Manca ${n.name}.`);
     return out;
   }
 
@@ -1269,6 +1300,7 @@ export class BackendService {
       const next =
         automation.trigger.type === 'schedule' &&
         automation.phase1 === 'active' &&
+        automation.id !== PLAN_AUTOMATION &&
         (automationsOn || automation.builtin)
           ? nextFireOf(scheduleOf(automation.trigger, settings), now)
           : null;
@@ -1325,10 +1357,19 @@ export class BackendService {
       },
       usage: [...usageMap.values()],
       connectors: needs,
-      launchBlockers: this.launchBlockers(c, entry, clientId, agentOn, needs),
+      // la pagina vale per tutti i lavori dell'agente: Meta la ferma solo se serve a ognuno
+      launchBlockers: this.launchBlockers(
+        c,
+        entry,
+        clientId,
+        agentOn,
+        needs,
+        automationsOf(slug).every((a) => a.phase1 !== 'active' || this.usesMeta(entry, a.id)),
+      ),
       canEditOptions: c.role !== 'viewer',
       canToggle: !!clientId && (c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))),
       automationsOn,
+      clientPlansOn: settings.clientPlans,
     };
   }
 
@@ -1472,13 +1513,17 @@ export class BackendService {
       input.clientId ? this.store.clients.listAgentToggles(input.clientId) : Promise.resolve([]),
       input.clientId ? this.store.clientExtras.listAccounts(input.clientId) : Promise.resolve(null),
     ]);
+    // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
+    const automationId =
+      input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
+    const meta = this.usesMeta(entry, automationId);
     const needs = this.needs(entry, lights, accounts ? accounts.map((a) => a.service) : null);
     const toggleOn = input.clientId
       ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
       : null;
     const blockers = [
-      ...this.launchBlockers(c, entry, input.clientId, toggleOn, needs),
-      ...metaAccountBlockers(entry, accounts),
+      ...this.launchBlockers(c, entry, input.clientId, toggleOn, needs, meta),
+      ...(meta ? metaAccountBlockers(entry, accounts) : []),
     ];
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
@@ -1486,9 +1531,6 @@ export class BackendService {
     const errs = Object.values(validateOptions(opt.schema, saved));
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
 
-    // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
-    const automationId =
-      input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
     if (input.sourceDraftId) {
       const automation = automationsOf(entry.slug).find((a) => a.id === automationId);
       const from = await this.store.drafts.get(input.sourceDraftId);
@@ -2078,10 +2120,16 @@ export class BackendService {
   async getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
     const c = await this.ctx(ws);
     await this.clientOf(ws, clientId);
-    const { months, accounts } = await this.socialMonths(ws, c, clientId);
+    const [{ months, accounts }, plans, devices] = await Promise.all([
+      this.socialMonths(ws, c, clientId),
+      this.clientPlans(ws, clientId),
+      this.devices(ws),
+    ]);
     return {
       months,
       accounts,
+      next: plans.get(clientId) ?? null,
+      computerOn: devices.some((d) => this.isOnline(d)),
       canLead: this.canLead(c, clientId),
       canPublish: c.role === 'capo',
       canPrepare: this.canLead(c, clientId) || (c.role === 'operatore' && this.assigned(c, clientId)),
@@ -2096,7 +2144,7 @@ export class BackendService {
       this.store.clientExtras.listAccounts(clientId),
       socialAccountsOf(this.store, clientId),
       this.gw.select('job_queue', {
-        columns: ['automation_id', 'payload'],
+        columns: ['automation_id', 'status', 'payload'],
         where: [
           f.eq('workspace_id', ws),
           f.eq('client_id', clientId),
@@ -2108,6 +2156,7 @@ export class BackendService {
     const now = new Date();
     // il piano si scrive per un mese preciso: gli altri mesi non sono «al lavoro»
     const writing = new Set<string>();
+    const taken = new Set<string>();
     const working = new Set<string>();
     for (const j of jobs) {
       if (typeof j.automation_id !== 'string') continue;
@@ -2115,12 +2164,13 @@ export class BackendService {
       else {
         const { mese, socialPlanId } =
           (j.payload as { options?: Record<string, unknown> } | null)?.options ?? {};
-        writing.add(
+        const period =
           typeof mese === 'string'
             ? mese
             : (plans.find((x) => x.id === socialPlanId)?.period ??
-                defaultSocialPeriod(now, settings.timezone)),
-        );
+              defaultSocialPeriod(now, settings.timezone));
+        writing.add(period);
+        if (j.status !== 'queued') taken.add(period);
       }
     }
     // un mese può avere una proposta da approvare e nessun piano ancora salvato
@@ -2153,6 +2203,7 @@ export class BackendService {
           accounts: linked,
           progress: (d) => this.draftView(d, c, extra).execution ?? null,
           working: writing.has(period) ? new Set([...working, PLAN_AUTOMATION]) : working,
+          planQueued: !taken.has(period),
           now,
           timeZone: settings.timezone,
         }),
@@ -2743,9 +2794,10 @@ export class BackendService {
       const toggleOn = d.clientId
         ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
         : null;
+      const meta = this.usesMeta(entry, automation.id);
       const blockers = [
-        ...this.launchBlockers(c, entry, d.clientId, toggleOn, this.needs(entry, lights, services)),
-        ...metaAccountBlockers(entry, accounts),
+        ...this.launchBlockers(c, entry, d.clientId, toggleOn, this.needs(entry, lights, services), meta),
+        ...(meta ? metaAccountBlockers(entry, accounts) : []),
       ];
       if (blockers.length) {
         out.push({ ...base, reason: blockers[0] as string });
@@ -3904,13 +3956,10 @@ export class BackendService {
   private claudeCodeView(c: Ctx, s: ClaudeCodeSession, devices: Device[]): ClaudeCodeSessionView {
     const { workspaceId: _ws, requestedBy, deviceId, jobId: _job, updatedAt: _upd, ...rest } = s;
     const device = devices.find((d) => d.id === deviceId);
-    // in simulazione il computer è un Worker di questo server: è sempre acceso
-    const online = (d: Device) =>
-      this.rt.simulated || Date.now() - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000;
     return {
       ...rest,
       deviceName: device?.name ?? null,
-      deviceOnline: device ? online(device) : null,
+      deviceOnline: device ? this.isOnline(device) : null,
       requestedByName: this.nameOf(c, requestedBy),
       mine: requestedBy === this.userId,
     };
@@ -4170,6 +4219,7 @@ export class BackendService {
     ]);
     return {
       onSince: settings.automationsOnSince ?? null,
+      clientPlans: settings.clientPlans,
       perWeek: load.perWeek,
       items: load.items.map((i) => ({
         ...i,
@@ -4211,6 +4261,22 @@ export class BackendService {
       null,
       'automations.toggled',
       `${await this.myName(ws)} ha ${on ? 'acceso' : 'spento'} i lavori a orario${dropped ? ` (annullati ${dropped} in attesa)` : ''}`,
+      null,
+    );
+    this.emit(ws, 'settings', 'agents', 'clients', 'runs', 'activity');
+  }
+
+  /** «Un piano per ogni cliente» (decisione 585). Spento, i piani in coda che nessuno ha chiesto si annullano. */
+  async setClientPlans(ws: Id, on: boolean): Promise<void> {
+    await this.requireCapo(ws);
+    const { clientPlans } = await this.store.workspaces.getSettings(ws);
+    if (clientPlans === on) return;
+    const dropped = Number(await this.gw.rpc('set_client_plans', { p_workspace_id: ws, p_on: on }, 'scalar'));
+    await this.log(
+      ws,
+      null,
+      'automations.toggled',
+      `${await this.myName(ws)} ha ${on ? 'acceso' : 'spento'} «Un piano per ogni cliente»${dropped ? ` (annullati ${dropped} in attesa)` : ''}`,
       null,
     );
     this.emit(ws, 'settings', 'agents', 'clients', 'runs', 'activity');

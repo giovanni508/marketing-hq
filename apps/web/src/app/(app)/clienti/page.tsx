@@ -23,7 +23,10 @@ import type { ClientSummary, DraftView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import type { ClientProcess } from '@/lib/client-activity';
 import { CLIENT_STATUS_LABEL } from '@/lib/fmt';
+import { planLine } from '@/lib/piano-clienti';
+import { TONE_COLOR } from '@/lib/social-mese';
 import { ClientMark } from './_ui';
+import { PlansNotice } from './piani';
 
 /** Sotto questo numero di clienti cercare e filtrare è solo rumore. */
 const FILTERS_FROM = 5;
@@ -38,9 +41,13 @@ export default function ClientiPage() {
       Nuovo cliente
     </Link>
   );
-  const q = useQuery(workspaceId, ['clients', 'settings'], (d) => d.listClients(workspaceId as string), [
+  // con le bozze si muove anche il piano di ogni cliente; non a ogni passo di una run: qui si leggono tutti i clienti
+  const q = useQuery(
     workspaceId,
-  ]);
+    ['clients', 'settings', 'drafts'],
+    (d) => d.listClients(workspaceId as string),
+    [workspaceId],
+  );
   const sectors = useQuery(workspaceId, [], (d) => d.listSectors(workspaceId as string), [workspaceId]);
   const team = useQuery(workspaceId, ['settings'], (d) => d.getTeam(workspaceId as string), [workspaceId]);
   const drafts = useQuery(workspaceId, ['drafts'], (d) => d.listDrafts(workspaceId as string), [workspaceId]);
@@ -227,6 +234,7 @@ export default function ClientiPage() {
                   </Button>
                 </div>
               ) : null}
+              <PlansNotice list={all} refresh={q.refresh} />
               <ul
                 className="flex flex-col gap-3"
                 aria-label={list.length === 1 ? '1 cliente' : `${list.length} clienti`}
@@ -286,6 +294,7 @@ function ClientRow({
   const first = shown[0];
   const missing = missingOf(c);
   const busy = !!processes?.length;
+  const plan = c.plan ? planLine(c.plan, c.canStartPlan) : null;
   return (
     <div
       className={cn(
@@ -330,6 +339,18 @@ function ClientRow({
       </div>
 
       <div className="flex min-w-0 flex-col items-start gap-1.5 text-sm">
+        {plan ? (
+          <p className="flex items-start gap-2 text-[13px] leading-snug text-text-dim">
+            <span
+              aria-hidden
+              className="mt-[5px] h-2 w-2 shrink-0 rounded-full"
+              style={{ background: TONE_COLOR[plan.tone] ?? 'var(--color-off)' }}
+            />
+            <span>
+              <span className="font-semibold text-text">{plan.month}:</span> {plan.text}
+            </span>
+          </p>
+        ) : null}
         {first ? (
           <Link
             href={`/approvazioni?bozza=${encodeURIComponent(first.draft.id)}`}

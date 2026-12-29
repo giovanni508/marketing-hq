@@ -79,6 +79,11 @@ export const WorkspaceSettings = z.object({
    */
   automationsOnSince: IsoDateTime.nullable().optional(),
   /**
+   * Sole tiene pronto da sola il piano editoriale di ogni cliente (contratti 1.17, decisione 585): quello del mese e, dal
+   * giorno 20, quello del mese dopo. Resta una bozza da approvare. Non dipende da `automationsOnSince`. Lo cambia il Capo.
+   */
+  clientPlans: z.boolean().default(true),
+  /**
    * Stipendi finti degli agenti in euro al mese (contratti 1.16, decisione 583), per slug: solo quelli cambiati dal
    * Capo, gli altri restano quelli di partenza (`SENIOR_SALARIES`). Servono a calcolare il risparmio del mese.
    */

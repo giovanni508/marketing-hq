@@ -596,6 +596,10 @@ export function ClientForm() {
                 Si accendono gli agenti di base: {DEFAULT_ENABLED_AGENTS.map(nameOf).join(', ')}. Gli altri
                 restano spenti e li accendi tu dalla scheda del cliente.
               </li>
+              <li>
+                Sole scrive da sola il suo piano editoriale, appena HQ sa chi è: basta il sito, il settore o
+                due righe nelle note. Lo approvi tu.
+              </li>
               <li>Nasce il canale di chat del cliente, accanto a #squadra.</li>
               <li>
                 {simulated

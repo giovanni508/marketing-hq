@@ -72,7 +72,7 @@ export function guideSteps(i: { role: GuideRole; phone: boolean }): GuideStep[] 
       mark: 'clienti',
       title: 'Ogni cliente ha il suo piano',
       text: decides
-        ? 'Aprendo un cliente vedi il piano editoriale, con date, testi e cosa aspetta te. Se ne aggiungi uno, HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel.'
+        ? 'Sole lo scrive da sola, ogni mese: aprendo un cliente trovi date, testi e cosa aspetta te. Se ne aggiungi uno, HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel.'
         : 'Aprendo un cliente vedi il piano editoriale, con date, testi e a che punto è ogni post. Di fianco ci sono la scheda, lo stile e i lavori fatti.',
     },
   ];

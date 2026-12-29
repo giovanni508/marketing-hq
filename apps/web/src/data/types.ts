@@ -13,6 +13,7 @@ import type {
   ClaudeCodePhase,
   Client,
   ClientAccount,
+  ClientPlan,
   ClientProfilePatch,
   ClientResearch,
   CostEntry,
@@ -172,6 +173,10 @@ export interface ClientSummary {
   accountsOk: boolean;
   /** La ricerca sul cliente: in corso, o con dati che aspettano una conferma. Null per chi non può confermarli. */
   research: 'in_corso' | 'da_confermare' | null;
+  /** A che punto è il suo piano editoriale (decisione 585). Null se è in pausa o archiviato, o se non si legge. */
+  plan: ClientPlan | null;
+  /** Chi guarda può accendere Sole e farle scrivere il piano: Capo, o Manager che lo segue. */
+  canStartPlan: boolean;
 }
 
 /** Cosa resta dopo «È tutto giusto»: quanti dati salvati e la ricerca, ora chiusa. */
@@ -284,6 +289,8 @@ export interface AgentDetail {
   canToggle: boolean;
   /** I lavori a orario dell'agenzia sono accesi (decisione 551). */
   automationsOn: boolean;
+  /** «Un piano per ogni cliente» è acceso (decisione 585): il piano di Sole non dipende dai lavori a orario. */
+  clientPlansOn: boolean;
 }
 
 // ---- Approvazioni e Live ----
@@ -350,6 +357,10 @@ export interface DraftExecution {
 /** Il social di un cliente come lo mostra la sua scheda (decisione 566). */
 export interface SocialMonthsView {
   months: SocialMonth[];
+  /** Il mese che conta adesso: se il suo piano parte da solo, o cosa lo ferma (decisione 585). */
+  next: ClientPlan | null;
+  /** C'è un computer HQ acceso: senza, ciò che è in coda aspetta. */
+  computerOn: boolean;
   /** Account del pianificatore social già collegati. */
   accounts: ClientAccount[];
   /** Può segnare la risposta del cliente (Capo, o Manager che lo segue). */
@@ -598,6 +609,8 @@ export interface TeamSnapshot {
 export interface AutomationsOverview {
   /** Da quando sono accesi; null = spenti (ciò che segue un ok parte comunque). */
   onSince: string | null;
+  /** «Un piano per ogni cliente»: Sole scrive da sé quello che manca (decisione 585). */
+  clientPlans: boolean;
   /** Quanti lavori in una settimana. */
   perWeek: number;
   /** Dal più frequente. */

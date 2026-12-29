@@ -1,5 +1,6 @@
 import type { SocialItemState, SocialMonth, SocialMonthItem } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
+import type { SocialMonthsView } from '../data/types.ts';
 import {
   dayLabel,
   dayTone,
@@ -57,11 +58,18 @@ const month = (
   clientNotes: null,
   planDraftId: null,
   writing: false,
+  waiting: false,
   items,
   canRelink: 0,
   ...over,
 });
-const view = (months: SocialMonth[]) => ({ months, accounts: [], ...CAPO });
+const view = (months: SocialMonth[], next: SocialMonthsView['next'] = null) => ({
+  months,
+  accounts: [],
+  next,
+  computerOn: true,
+  ...CAPO,
+});
 
 describe('le uscite nel calendario', () => {
   it('stanno nel giorno di Roma in cui escono, in ordine, anche se vengono da piani diversi', () => {
@@ -142,6 +150,13 @@ describe('quale mese si vede', () => {
     const write = month('2027-02', 'write', [], { status: 'draft' });
     expect(startPeriod(view([dec, write]), entriesOf([dec, write]), NOW)).toBe('2027-02');
     expect(startPeriod(view([]), [], NOW)).toBe('2026-12');
+    // a fine mese, senza niente davanti, si apre su quello che Sole scrive adesso (585)
+    const late = new Date('2026-12-29T11:00:00Z');
+    const jan2 = { period: '2027-01', state: 'soon' as const, items: 0 };
+    expect(startPeriod(view([], jan2), [], late)).toBe('2027-01');
+    expect(startPeriod(view([dec], jan2), entriesOf([dec]), late)).toBe('2027-01');
+    // ma se in un altro mese tocca a chi guarda, si apre lì
+    expect(startPeriod(view([write], jan2), [], late)).toBe('2027-02');
   });
 
   it('le frecce vanno dal primo mese a quello dopo l’ultimo, dove si può cominciare un piano', () => {

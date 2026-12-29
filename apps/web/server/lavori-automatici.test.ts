@@ -132,7 +132,8 @@ describe('interruttore dei lavori a orario', () => {
   it('la pagina dell’agente e quella del cliente dicono se partono e quando', async () => {
     const agent = await call<AgentDetail>(capo, 'getAgentDetail', WS, 'wanda-maximoff', PILOT_CLIENT_ID);
     expect(agent.automationsOn).toBe(true);
-    const next = agent.automations.find((a) => a.automation.trigger.type === 'schedule')?.nextRunAt;
+    // il piano editoriale ha il suo interruttore (585): si guarda il report
+    const next = agent.automations.find((a) => a.automation.id === 'wanda-maximoff.report-social')?.nextRunAt;
     expect(new Date(next as string).getTime()).toBeGreaterThan(Date.now());
     const slug = (await rt.service.clients.get(PILOT_CLIENT_ID))?.slug as string;
     expect((await call<ClientDetail>(capo, 'getClientDetail', WS, slug)).automationsOn).toBe(true);

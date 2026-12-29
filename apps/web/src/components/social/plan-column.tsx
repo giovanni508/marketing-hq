@@ -29,9 +29,9 @@ import {
   waitingElsewhere,
   weeksOf,
 } from '@/lib/piano-cliente';
+import { emptyPlan } from '@/lib/piano-clienti';
 import { localParts, monthLine, monthName, stateText, TONE_COLOR, turnOnLabel } from '@/lib/social-mese';
 import { TodoRow } from './month-view';
-import { NewMonth } from './new-month';
 import type { ClientSocial } from './use-social';
 
 const FORMAT_ICON: Record<SocialMonthItem['format'], Icon> = {
@@ -247,39 +247,68 @@ function Outings({ entries, today, s }: { entries: PlanEntry[]; today: string; s
 }
 
 /** Un mese senza uscite: si dice perché, e se si può si comincia da qui. */
-function Empty({ s, month, manage }: { s: ClientSocial; month: SocialMonth | null; manage: boolean }) {
+function Empty({
+  s,
+  month,
+  manage,
+  onTab,
+}: {
+  s: ClientSocial;
+  month: SocialMonth | null;
+  manage: boolean;
+  onTab: (tab: string) => void;
+}) {
+  if (month || !s.can) return null;
+  const { can } = s;
   const name = monthName(s.period);
-  if (month) return null;
-  const can = s.can?.canPrepare === true;
-  const first = (s.can?.months.length ?? 0) === 0;
+  const first = can.months.length === 0;
   const free = s.free.months.includes(s.period);
+  // il mese che conta adesso: parte da solo, o si dice cosa lo ferma (decisione 585)
+  const plan =
+    can.next?.period === s.period
+      ? emptyPlan(can.next, {
+          computerOn: can.computerOn,
+          canPrepare: can.canPrepare,
+          canEditClient: can.canTurnOn,
+        })
+      : null;
+  const main = plan ? plan.main : true;
+  const write = plan ? plan.act === 'write' : can.canPrepare && free;
   return (
     <div className="flex flex-col items-start gap-3 border-t border-line p-4">
       {first ? (
         <p className="text-sm leading-relaxed text-text-dim">
-          Qui vedrai ogni post con giorno, ora, testo e a che punto è. Il piano lo scrive Sole: tu lo leggi,
-          lo approvi e lo mostri al cliente.
+          Qui vedrai ogni post con giorno, ora, testo e a che punto è.
+          {plan ? null : ' Il piano lo scrive Sole: tu lo leggi, lo approvi e lo mostri al cliente.'}
         </p>
-      ) : (
+      ) : null}
+      {plan ? (
+        <p className="text-sm leading-relaxed text-text">{plan.text}</p>
+      ) : first ? null : (
         <p className="text-sm text-text-dim">
           {free ? `Per ${name} non c’è ancora un piano.` : `Per ${name} non ci sono uscite.`}
         </p>
       )}
-      {!can ? (
-        first ? (
-          <p className="text-sm text-text-dim">Lo fa partire chi segue questo cliente.</p>
-        ) : null
-      ) : first && !manage ? (
-        <NewMonth
-          free={s.free}
-          off={s.soleOff}
-          busy={s.busy !== null}
-          onStart={(p) => void s.start(p)}
-          main
-        />
-      ) : free && !manage ? (
+      {first && !plan && !can.canPrepare ? (
+        <p className="text-sm text-text-dim">Lo fa partire chi segue questo cliente.</p>
+      ) : null}
+      {plan?.act === 'data' ? (
+        <div className="flex w-full flex-wrap gap-2">
+          <Button
+            variant={manage ? 'secondary' : 'primary'}
+            className="max-md:h-11 max-md:w-full"
+            onClick={() => onTab('impostazioni')}
+          >
+            Completa i dati
+          </Button>
+          <Button className="max-md:h-11 max-md:w-full" onClick={() => onTab('panoramica')}>
+            Falli cercare a HQ
+          </Button>
+        </div>
+      ) : null}
+      {write && !manage ? (
         <Button
-          variant="primary"
+          variant={main ? 'primary' : 'secondary'}
           className="max-md:h-11 max-md:w-full"
           busy={s.busy === 'write'}
           disabled={s.busy !== null}
@@ -287,7 +316,9 @@ function Empty({ s, month, manage }: { s: ClientSocial; month: SocialMonth | nul
         >
           {s.soleOff.length > 0
             ? turnOnLabel(s.soleOff, 'falle scrivere il piano')
-            : `Fai scrivere il piano di ${name.split(' ')[0]}`}
+            : main
+              ? `Fai scrivere il piano di ${name.split(' ')[0]}`
+              : 'Fallo scrivere adesso'}
         </Button>
       ) : null}
     </div>
@@ -301,13 +332,14 @@ function Empty({ s, month, manage }: { s: ClientSocial; month: SocialMonth | nul
 export function PlanColumn({
   s,
   manage,
-  onManage,
+  onTab,
   className,
 }: {
   s: ClientSocial;
   /** La sezione Social è aperta di fianco: le cose da fare stanno già lì. */
   manage: boolean;
-  onManage: () => void;
+  /** Apre un'altra sezione della scheda. */
+  onTab: (tab: string) => void;
   className?: string;
 }) {
   const { period, can, entries, now } = s;
@@ -432,11 +464,11 @@ export function PlanColumn({
                 s={s}
               />
             ) : (
-              <Empty s={s} month={month} manage={manage} />
+              <Empty s={s} month={month} manage={manage} onTab={onTab} />
             )}
             {months.length > 0 && !manage ? (
               <div className="border-t border-line p-3">
-                <Button variant="ghost" className="w-full max-md:h-11" onClick={onManage}>
+                <Button variant="ghost" className="w-full max-md:h-11" onClick={() => onTab('social')}>
                   Gestisci {month && monthLine(month) ? 'il mese' : 'i mesi'}
                 </Button>
               </div>

@@ -84,8 +84,8 @@ export const ClientAutomationOverride = z.object({
 });
 export type ClientAutomationOverride = z.infer<typeof ClientAutomationOverride>;
 
-/** Agenti accesi di default su un cliente nuovo. */
-export const DEFAULT_ENABLED_AGENTS = ['charles-xavier', 'victor-stone', 'alfred'] as const;
+/** Agenti accesi di default su un cliente nuovo: con Sole ogni cliente ha il suo piano editoriale (decisione 585). */
+export const DEFAULT_ENABLED_AGENTS = ['charles-xavier', 'victor-stone', 'alfred', 'wanda-maximoff'] as const;
 
 // ---------------------------------------------------------------------------
 // Creare un cliente dall'app (contratti 1.8, docs/PRODUZIONE.md §3, RPC `create_client`)

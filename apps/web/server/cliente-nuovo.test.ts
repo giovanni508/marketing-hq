@@ -212,16 +212,24 @@ describe('opzioni per cliente', () => {
 });
 
 describe('cliente senza ad account', () => {
-  it('un agente che lavora su Meta non si lancia: il motivo si legge subito e in coda non va niente', async () => {
+  it('un lavoro che usa Meta non si lancia: il motivo si legge subito e in coda non va niente', async () => {
     const r = await call<{ client: { id: string } }>(capo, 'createClient', WS, { name: 'Senza Meta Demo' });
     await call(capo, 'setClientAgent', WS, r.client.id, 'tony-stark', true);
     const error = (await call(capo, 'launchAgent', WS, {
       agentSlug: 'tony-stark',
       clientId: r.client.id,
+      automationId: 'tony-stark.refresh-creativita',
     }).catch((e) => e)) as DataError;
     expect(error.code).toBe('blocked');
     expect(error.message).toContain('ad account');
     expect(await jobPayload('client_id = $1', [r.client.id])).toBeUndefined();
+    // scrivere gli annunci non ha bisogno di Meta: quello parte (decisione 585)
+    await call(capo, 'launchAgent', WS, {
+      agentSlug: 'tony-stark',
+      clientId: r.client.id,
+      automationId: 'tony-stark.pacchetto-annunci',
+    });
+    expect(await jobPayload('client_id = $1', [r.client.id])).toBeDefined();
   }, 30_000);
 });
 

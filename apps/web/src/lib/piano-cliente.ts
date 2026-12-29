@@ -78,10 +78,16 @@ export function periodRange(
   return { from: all[0] as string, to: shiftPeriod(all.at(-1) as string, 1) };
 }
 
-/** Il mese che si vede aprendo il cliente: quello della prossima uscita; se non ce ne sono, quello in cui c'è da fare. */
+/**
+ * Il mese che si vede aprendo il cliente: quello della prossima uscita; se non ce ne sono, quello in cui c'è da fare; se
+ * no quello che Sole scrive adesso (decisione 585): a fine dicembre un cliente nuovo si apre su gennaio.
+ */
 export function startPeriod(v: SocialMonthsView, entries: readonly PlanEntry[], now: Date): string {
   const next = entries.find((e) => e.item.at >= now.toISOString());
-  return next?.day.slice(0, 7) ?? openMonth(v, null, now)?.period ?? periodOf(now);
+  if (next) return next.day.slice(0, 7);
+  const open = openMonth(v, null, now);
+  if (open && firstTodo(open, v)?.act) return open.period;
+  return v.next?.period ?? open?.period ?? periodOf(now);
 }
 
 /** Ciò che è ancora da vedere, e ciò che è già passato (il più recente per primo). */

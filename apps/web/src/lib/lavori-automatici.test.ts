@@ -14,6 +14,9 @@ import {
   waitsForSwitch,
 } from './lavori-automatici.ts';
 
+const ON = { automations: true, clientPlans: true };
+const OFF = { automations: false, clientPlans: true };
+
 const follow = (over: Partial<DraftFollowUp> = {}): DraftFollowUp => ({
   agentSlug: 'tony-stark',
   automationId: 'tony-stark.caricamento-campagna-pausa',
@@ -106,28 +109,39 @@ describe('quanto lavorano da soli', () => {
 });
 
 describe('quando parte la prossima volta', () => {
-  const job = (trigger: { type: string; event?: string }, nextRunAt: string | null = null) => ({
+  const job = (
+    trigger: { type: string; event?: string },
+    nextRunAt: string | null = null,
+    id = 'agente.lavoro',
+  ) => ({
     nextRunAt,
-    automation: { trigger },
+    automation: { id, trigger },
+  });
+  it('il piano editoriale segue il suo interruttore, non i lavori a orario', () => {
+    const plan = job({ type: 'schedule' }, null, 'wanda-maximoff.piano-editoriale');
+    expect(nextText(plan, OFF, day)).toBe('da sola, appena a un cliente manca il piano');
+    expect(nextText(plan, { automations: true, clientPlans: false }, day)).toBe(
+      'quando accendi i piani automatici',
+    );
   });
   const day = (iso: string) => `il ${iso.slice(0, 10)}`;
 
   it('con una data la mostra', () => {
-    expect(nextText(job({ type: 'schedule' }, '2026-12-28T07:00:00Z'), true, day)).toBe('il 2026-12-28');
+    expect(nextText(job({ type: 'schedule' }, '2026-12-28T07:00:00Z'), ON, day)).toBe('il 2026-12-28');
   });
 
   it('senza data dice da cosa dipende', () => {
-    expect(nextText(job({ type: 'schedule' }), false, day)).toBe('quando accendi i lavori a orario');
-    expect(nextText(job({ type: 'schedule' }), true, day)).toBe('non pianificata');
-    expect(nextText(job({ type: 'after_approval' }), false, day)).toBe(
+    expect(nextText(job({ type: 'schedule' }), OFF, day)).toBe('quando accendi i lavori a orario');
+    expect(nextText(job({ type: 'schedule' }), ON, day)).toBe('non pianificata');
+    expect(nextText(job({ type: 'after_approval' }), OFF, day)).toBe(
       'subito dopo l’ok alla bozza che la precede',
     );
-    expect(nextText(job({ type: 'manual' }), true, day)).toBe('a richiesta');
+    expect(nextText(job({ type: 'manual' }), ON, day)).toBe('a richiesta');
   });
 
   it('un avviso che HQ non riceve ancora non si promette', () => {
-    expect(nextText(job({ type: 'event', event: 'client.created' }), true, day)).toBe('quando succede');
-    expect(nextText(job({ type: 'event', event: 'meta.ctr_drop' }), true, day)).toBe(
+    expect(nextText(job({ type: 'event', event: 'client.created' }), ON, day)).toBe('quando succede');
+    expect(nextText(job({ type: 'event', event: 'meta.ctr_drop' }), ON, day)).toBe(
       'per ora solo a richiesta',
     );
     expect(startsAlone({ type: 'event', event: 'client.created' })).toBe(true);
@@ -160,6 +174,8 @@ describe('cosa aspetta l’interruttore dell’agenzia', () => {
     expect(waiting).toContain('charles-xavier.riepilogo-settimanale');
     // il controllo dei connettori lo fa il computer da solo, sempre
     expect(waiting).not.toContain('victor-stone.health-check');
+    // il piano ha il suo interruttore (585)
+    expect(waiting).not.toContain('wanda-maximoff.piano-editoriale');
     // questi seguono un ok, non un orario
     expect(waiting).not.toContain('tony-stark.caricamento-campagna-pausa');
     for (const a of all.filter(waitsForSwitch)) expect(a.automation.trigger.type).toBe('schedule');

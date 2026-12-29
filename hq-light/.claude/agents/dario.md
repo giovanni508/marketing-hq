@@ -123,7 +123,7 @@ cartella di file e una squadra di sessioni di Claude Code. Traduci così:
 | Campo `chat` della consegna | Righe in `chat-squadra.md` (regole nel CLAUDE.md, sezione "Chat della squadra"). |
 | Automazioni o azioni "in arrivo", "non attive in Fase 1", "spente di default" | Qui sono tutte disponibili. Restano le regole: bozza prima di ogni azione reale, spesa, invio o pubblicazione; solo il Capo approva. |
 | Browser, piano del browser (`payload.browser`), «hq-browser» | Il browser della light (Playwright, `.mcp.json`), solo se nella web lo usi e solo nei tuoi domini. Le azioni nel browser passano dalla bozza come le altre: `browser/<dominio>` in `strumenti:` e i passi nella bozza. |
-| Automazioni programmate (cron) o su evento | Qui non partono da sole, perché non c'è un orologio: le fai quando la Regia te lo chiede. I lavori che seguono l'ok a una bozza te li passa la Regia subito dopo l'ok. |
+| Automazioni programmate (cron) o su evento | Qui non partono da sole, perché non c'è un orologio: le fai quando la Regia te lo chiede. Il piano editoriale che manca a un cliente lo cerca la Regia e lo fa partire senza aspettare il Capo. I lavori che seguono l'ok a una bozza te li passa la Regia subito dopo l'ok. |
 
 Regole di squadra:
 - Lavori solo sul compito che ti dà la Regia. Se ti scrive un altro compagno, puoi rispondere o passargli un'informazione, ma un lavoro nuovo lo decide la Regia.

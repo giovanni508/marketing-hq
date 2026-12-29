@@ -1,3 +1,4 @@
+import type { ClientPlanState } from '@hq/core/browser';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { demoSocialMonths } from '@/data/fixture-social';
@@ -26,7 +27,7 @@ function social(
     now: NOW,
     period: '2026-12',
     setPeriod() {},
-    can: { months, accounts: [], ...who, off: [], canTurnOn: who.canPrepare },
+    can: { months, accounts: [], next: null, computerOn: true, ...who, off: [], canTurnOn: who.canPrepare },
     entries: entriesOf(months),
     free: freeMonths(months, NOW),
     soleOff: [],
@@ -48,7 +49,7 @@ function social(
   };
 }
 const html = (s: ClientSocial, manage = false) =>
-  renderToStaticMarkup(<PlanColumn s={s} manage={manage} onManage={() => {}} />);
+  renderToStaticMarkup(<PlanColumn s={s} manage={manage} onTab={() => {}} />);
 
 describe('la colonna del piano editoriale', () => {
   it('mostra il mese, le uscite con giorno, ora, testo e stato, e cosa tocca fare', () => {
@@ -89,6 +90,47 @@ describe('la colonna del piano editoriale', () => {
     expect(h).toContain('<button');
     const v = html(social({}, VIEWER, []));
     expect(v).toContain('Lo fa partire chi segue questo cliente.');
+  });
+
+  describe('il mese che conta adesso, ancora vuoto (585)', () => {
+    const empty = (
+      state: ClientPlanState,
+      over: Partial<NonNullable<ClientSocial['can']>> = {},
+      who = CAPO,
+    ) => {
+      const s = social({}, who, []);
+      s.can = { ...s.can, next: { period: '2026-12', state, items: 0 }, ...over } as ClientSocial['can'];
+      return s;
+    };
+    it('parte da solo: niente da fare, e a computer spento si sa cosa aspetta', () => {
+      const s = empty('soon');
+      expect(html(s)).toContain('Sole scrive da sola il piano di dicembre');
+      expect(html(s)).toContain('Fallo scrivere adesso');
+      expect(planNeedsYou(s)).toBe(false);
+      const off = html(empty('soon', { computerOn: false }));
+      expect(off).toContain('appena si accende il computer HQ');
+      expect(off).not.toContain('Fallo scrivere adesso');
+    });
+    it('di un cliente con il solo nome si chiedono i dati, non un piano inventato', () => {
+      const s = empty('unknown');
+      expect(html(s)).toContain('Completa i dati');
+      expect(html(s)).toContain('Falli cercare a HQ');
+      expect(html(s)).not.toContain('Fai scrivere');
+      expect(planNeedsYou(s)).toBe(true);
+      const v = html(empty('unknown', {}, VIEWER));
+      expect(v).not.toContain('Completa i dati');
+      expect(v).toContain('Li aggiunge il Capo');
+    });
+    it('Sole spenta: un pulsante la accende e la fa scrivere', () => {
+      const s = empty('agent_off');
+      s.soleOff = [{ slug: 'wanda-maximoff', name: 'Sole' }];
+      expect(html(s)).toContain('Accendi Sole e falle scrivere il piano');
+      expect(planNeedsYou(s)).toBe(true);
+    });
+    it('fermo, o senza automatico: si fa scrivere da qui', () => {
+      for (const state of ['by_hand', 'stopped'] as const)
+        expect(html(empty(state))).toContain('Fai scrivere il piano di dicembre');
+    });
   });
 
   it('un mese libero dopo gli altri si può far scrivere da lì', () => {

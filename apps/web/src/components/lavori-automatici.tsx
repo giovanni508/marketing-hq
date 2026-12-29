@@ -16,7 +16,7 @@ import { frequencyText, heroOf, loadText } from '@/lib/lavori-automatici';
 /** Quanti lavori si vedono senza aprire l'elenco intero. */
 const SHOWN = 5;
 
-/** Team → Agenzia: i lavori che gli agenti fanno da soli agli orari previsti (decisione 551). Li accende il Capo. */
+/** Team → Agenzia: ciò che gli agenti fanno da soli, i piani (decisione 585) e i lavori a orario (551). Decide il Capo. */
 export function AutomationsPanel() {
   const ds = useDataSource();
   const toast = useToast();
@@ -34,20 +34,79 @@ export function AutomationsPanel() {
       skeleton={<SkeletonRows n={1} h="h-40" />}
     >
       {(o) => (
-        <AutomationsPanelView
-          o={o}
-          onSwitch={(on) =>
-            saveSwitch({
-              save: () => ds.setAutomations(workspaceId as string, on),
-              refresh: q.refresh,
-              onSaved: () => toast(on ? 'Lavori a orario accesi.' : 'Lavori a orario spenti.', 'ok'),
-              onError: (e) =>
-                toast(`I lavori a orario non si sono ${on ? 'accesi' : 'spenti'}. ${reasonOf(e)}`, 'error'),
-            })
-          }
-        />
+        <div className="flex flex-col gap-4">
+          <ClientPlansPanelView
+            o={o}
+            onSwitch={(on) =>
+              saveSwitch({
+                save: () => ds.setClientPlans(workspaceId as string, on),
+                refresh: q.refresh,
+                onSaved: () => toast(on ? 'Piani automatici accesi.' : 'Piani automatici spenti.', 'ok'),
+                onError: (e) =>
+                  toast(
+                    `I piani automatici non si sono ${on ? 'accesi' : 'spenti'}. ${reasonOf(e)}`,
+                    'error',
+                  ),
+              })
+            }
+          />
+          <AutomationsPanelView
+            o={o}
+            onSwitch={(on) =>
+              saveSwitch({
+                save: () => ds.setAutomations(workspaceId as string, on),
+                refresh: q.refresh,
+                onSaved: () => toast(on ? 'Lavori a orario accesi.' : 'Lavori a orario spenti.', 'ok'),
+                onError: (e) =>
+                  toast(`I lavori a orario non si sono ${on ? 'accesi' : 'spenti'}. ${reasonOf(e)}`, 'error'),
+              })
+            }
+          />
+        </div>
       )}
     </Boundary>
+  );
+}
+
+/** «Un piano per ogni cliente»: Sole scrive da sé quello che manca. */
+export function ClientPlansPanelView({
+  o,
+  onSwitch,
+}: {
+  o: Pick<AutomationsOverview, 'clientPlans' | 'canManage'>;
+  onSwitch?: (on: boolean) => Promise<boolean>;
+}) {
+  const on = o.clientPlans;
+  return (
+    <Panel>
+      <PanelHeader
+        title="Un piano per ogni cliente"
+        aside={
+          o.canManage ? null : (
+            <Badge color={on ? 'var(--color-ok)' : undefined}>{on ? 'Acceso' : 'Spento'}</Badge>
+          )
+        }
+      />
+      <div className="flex items-start gap-4 p-4 text-sm">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{on ? 'Acceso per tutta l’agenzia' : 'Spento per tutta l’agenzia'}</p>
+          <p className="mt-1 max-w-[60ch] text-text-dim">
+            Sole scrive da sola il piano editoriale che manca: quello del mese in corso e, dal giorno 20,
+            quello del mese dopo. Lo trovi da approvare nella pagina del cliente.
+          </p>
+          <p className="mt-2 max-w-[60ch] text-text-dim">
+            È un lavoro al mese per cliente e usa il piano Claude di chi ha il computer acceso.
+          </p>
+        </div>
+        {o.canManage ? (
+          <Toggle
+            label={`Un piano per ogni cliente: ${on ? 'acceso' : 'spento'}`}
+            checked={on}
+            {...(onSwitch ? { onCheckedChange: onSwitch } : {})}
+          />
+        ) : null}
+      </div>
+    </Panel>
   );
 }
 
@@ -81,7 +140,7 @@ export function AutomationsPanelView({
             </p>
             <p className="mt-1 max-w-[60ch] text-text-dim">
               Gli agenti lavorano da soli agli orari previsti, per i clienti dove sono accesi: il report del
-              lunedì, il piano del mese, gli avvisi.
+              lunedì, le risposte ai commenti, gli avvisi.
             </p>
           </div>
           {o.canManage ? (

@@ -1,4 +1,4 @@
-import { AGENT_CATALOG, HQ_EVENT_TYPES, REEL_AUTOMATION } from '@hq/core/browser';
+import { AGENT_CATALOG, HQ_EVENT_TYPES, PLAN_AUTOMATION, REEL_AUTOMATION } from '@hq/core/browser';
 import type { AutomationsOverview, DraftFollowUp } from '../data/types.ts';
 
 export const heroOf = (slug: string): string => AGENT_CATALOG.find((a) => a.slug === slug)?.hero.name ?? slug;
@@ -84,14 +84,18 @@ export function aloneText(a: { when: string; trigger: Trigger }): string {
 
 /** Quando parte la prossima volta un lavoro, per la pagina dell'agente. */
 export function nextText(
-  a: { nextRunAt: string | null; automation: { trigger: Trigger } },
-  automationsOn: boolean,
+  a: { nextRunAt: string | null; automation: { id: string; trigger: Trigger } },
+  on: { automations: boolean; clientPlans: boolean },
   format: (iso: string) => string,
 ): string {
+  if (a.automation.id === PLAN_AUTOMATION)
+    return on.clientPlans
+      ? 'da sola, appena a un cliente manca il piano'
+      : 'quando accendi i piani automatici';
   if (a.nextRunAt) return format(a.nextRunAt);
   switch (a.automation.trigger.type) {
     case 'schedule':
-      return automationsOn ? 'non pianificata' : 'quando accendi i lavori a orario';
+      return on.automations ? 'non pianificata' : 'quando accendi i lavori a orario';
     case 'event':
       return startsAlone(a.automation.trigger) ? 'quando succede' : 'per ora solo a richiesta';
     case 'after_approval':
@@ -101,8 +105,14 @@ export function nextText(
   }
 }
 
-/** Un lavoro che aspetta l'interruttore dell'agenzia: a orario, attivo, e non fatto dal computer per conto suo. */
+/**
+ * Un lavoro che aspetta l'interruttore dei lavori a orario: attivo, non fatto dal computer per conto suo, e non il piano
+ * editoriale, che ha il suo (decisione 585).
+ */
 export const waitsForSwitch = (a: {
-  automation: { trigger: { type: string }; phase1: string; builtin?: boolean };
+  automation: { id: string; trigger: { type: string }; phase1: string; builtin?: boolean };
 }): boolean =>
-  a.automation.trigger.type === 'schedule' && a.automation.phase1 === 'active' && !a.automation.builtin;
+  a.automation.trigger.type === 'schedule' &&
+  a.automation.phase1 === 'active' &&
+  a.automation.id !== PLAN_AUTOMATION &&
+  !a.automation.builtin;

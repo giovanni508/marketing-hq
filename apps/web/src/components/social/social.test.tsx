@@ -377,7 +377,7 @@ describe('mesi', () => {
   it('si apre quello chiesto, se no quello in cui tocca a chi guarda', () => {
     const done = month('done', [item('scheduled')], { period: '2026-12' });
     const todo = month('approve_plan', [], { period: '2027-01' });
-    const view = { months: [done, todo], accounts: [], ...CAPO };
+    const view = { months: [done, todo], accounts: [], next: null, computerOn: true, ...CAPO };
     expect(openMonth(view, null, NOW)?.period).toBe('2027-01');
     expect(openMonth(view, '2026-12', NOW)?.period).toBe('2026-12');
     expect(openMonth({ ...view, ...VIEWER }, null, NOW)?.period).toBe('2026-12');

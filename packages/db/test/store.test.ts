@@ -145,14 +145,14 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
   });
 
   it('un Operatore non cambia i toggle degli agenti, un Manager assegnato sì (e finisce nel feed)', async () => {
-    expect(await errorOf(operatore.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true))).toMatch(
+    expect(await errorOf(operatore.clients.setAgentEnabled(CLIENT, 'kara-danvers', true))).toMatch(
       /row-level security/i,
     );
-    const t = await manager.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true);
-    expect(t).toMatchObject({ agentSlug: 'wanda-maximoff', enabled: true, updatedBy: U.socio });
+    const t = await manager.clients.setAgentEnabled(CLIENT, 'kara-danvers', true);
+    expect(t).toMatchObject({ agentSlug: 'kara-danvers', enabled: true, updatedBy: U.socio });
     const feed = await manager.collaboration.listActivity(WS, { clientId: CLIENT, limit: 5 });
     expect(feed.some((a) => a.type === 'client_agent.toggled')).toBe(true);
-    await manager.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', false);
+    await manager.clients.setAgentEnabled(CLIENT, 'kara-danvers', false);
   });
 
   it('bozze: il Manager approva le non-pubblicazioni, solo il Capo spese e pubblicazioni, il Viewer niente', async () => {

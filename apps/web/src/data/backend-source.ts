@@ -981,6 +981,9 @@ export class BackendDataSource implements DataSource {
   async setAutomations(ws: Id, on: boolean): Promise<void> {
     await this.rpc('setAutomations', ws, on);
   }
+  async setClientPlans(ws: Id, on: boolean): Promise<void> {
+    await this.rpc('setClientPlans', ws, on);
+  }
 
   getDriveClient(ws: Id): Promise<DriveClientStatus> {
     return this.rpc('getDriveClient', ws);

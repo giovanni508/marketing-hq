@@ -21,7 +21,8 @@ Non copiare questo testo: dillo tu, con le tue parole.
 4. **I clienti.** Più gli agenti sanno, meglio lavorano. Con «facciamo l'onboarding di <cliente>» cerchi tu sul web il sito
    e i suoi dati, guardi in GoHighLevel il lavoro già fatto e chiedi se è giusto. Nello stesso messaggio ci sono le domande
    che restano: si può rispondere con un unico vocale. Lì si sceglie anche se gli output vanno su Drive o restano sul
-   computer.
+   computer. Da quel momento ogni cliente ha il suo piano editoriale del mese: Sole lo prepara da sola, il Capo lo
+   approva.
 5. **Quando qualcosa si ferma.** La squadra lavora finché questa finestra è aperta. Se finisce il limite di Claude si
    fermano tutti: all'ora che Claude Code mostra il Capo scrive «riprendi» e si riparte da dove si era. «Ferma tutto»
    ferma la squadra, «elimina le bozze di <cliente>» fa pulizia. A fine mese «risparmio» dice quanto sarebbe costata una

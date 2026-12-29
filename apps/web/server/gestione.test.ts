@@ -60,7 +60,12 @@ describe('Gestione: nuovo cliente, inviti, connessioni (livello server simulato)
       expect(r.client.status).toBe('onboarding');
       expect(r.drive).toBe('done');
       expect(r.chatChannel).toBe(`cliente:${r.client.id}`);
-      expect(r.enabledAgents.map((a) => a.slug).sort()).toEqual(['alfred', 'charles-xavier', 'victor-stone']);
+      expect(r.enabledAgents.map((a) => a.slug).sort()).toEqual([
+        'alfred',
+        'charles-xavier',
+        'victor-stone',
+        'wanda-maximoff',
+      ]);
 
       const d = await call<ClientDetail>(capo, 'getClientDetail', WS, 'pizzeria-ancora');
       expect(d.client.description).toBe('Locale in centro, due sale.');
@@ -79,7 +84,7 @@ describe('Gestione: nuovo cliente, inviti, connessioni (livello server simulato)
           .filter((a) => a.enabled)
           .map((a) => a.entry.slug)
           .sort(),
-      ).toEqual(['alfred', 'charles-xavier', 'victor-stone']);
+      ).toEqual(['alfred', 'charles-xavier', 'victor-stone', 'wanda-maximoff']);
       const feed = await rt.gateway(null).select('activity_feed', {
         where: [f.eq('client_id', r.client.id), f.eq('type', 'client.created')],
       });

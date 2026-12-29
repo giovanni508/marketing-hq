@@ -116,8 +116,10 @@ export interface ComputerOptions {
    * Lavori che partono da soli (decisione 551): uno scheduler per agenzia, interrogato ogni `scheduleEveryMs` e collegato
    * al bus. Non per chi ha solo lettura. Gli orari partono solo se il Capo li ha accesi per l'agenzia.
    */
-  scheduler?: (agency: AgencyContext) => Pick<Scheduler, 'tick' | 'attachBus'>;
+  scheduler?: (agency: AgencyContext) => Pick<Scheduler, 'tick' | 'coverPlans' | 'attachBus'>;
   scheduleEveryMs?: number;
+  /** Ogni quanto si guarda se a un cliente manca il piano editoriale (decisione 585). */
+  plansEveryMs?: number;
   /**
    * «Passa a Claude Code» (decisioni 515-519): presente solo dove si può aprire la finestra (Windows). Il computer
    * dichiara la capacità `claude-code` quando Claude è collegato, e avvia il ponte di ogni agenzia.
@@ -589,20 +591,26 @@ export class Computer {
     };
     const failed = (e: unknown) => say(`lavori automatici non controllati: ${(e as Error).message}`);
     unit.offSchedule = scheduler.attachBus(agency.bus, failed, report);
-    let busy = false;
-    const tick = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        report(await scheduler.tick(agency.workspaceId));
-      } catch (e) {
-        failed(e);
-      } finally {
-        busy = false;
-      }
+    const oneAtATime = (look: () => Promise<ScheduleReport>) => {
+      let busy = false;
+      return async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          report(await look());
+        } catch (e) {
+          failed(e);
+        } finally {
+          busy = false;
+        }
+      };
     };
+    const tick = oneAtATime(() => scheduler.tick(agency.workspaceId));
+    const plans = oneAtATime(() => scheduler.coverPlans(agency.workspaceId));
     void tick();
+    void plans();
     every(tick, this.o.scheduleEveryMs ?? 60_000);
+    every(plans, this.o.plansEveryMs ?? 5 * 60_000);
   }
 
   /** Toglie la pausa messa quando è finito il limite di Claude. */

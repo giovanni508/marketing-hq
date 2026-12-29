@@ -79,12 +79,16 @@ function computerOf(
 
 /** Scheduler finto: conta i giri e dice se è ancora in ascolto. */
 function fake(tick: (workspaceId: string) => Promise<ScheduleReport> = async () => report()) {
-  const seen = { ticks: [] as string[], listening: 0 };
+  const seen = { ticks: [] as string[], plans: [] as string[], listening: 0 };
   const make = (agency: AgencyContext) => ({
     tick: async (workspaceId: string) => {
       seen.ticks.push(workspaceId);
       expect(workspaceId).toBe(agency.workspaceId);
       return tick(workspaceId);
+    },
+    coverPlans: async (workspaceId: string) => {
+      seen.plans.push(workspaceId);
+      return report();
     },
     attachBus: (bus: EventBus) => {
       expect(bus).toBe(agency.bus);
@@ -103,6 +107,8 @@ describe('scheduler sul computer', () => {
     const { computer } = computerOf(U.giovanni, make, [A, B]);
     await computer.start();
     expect(new Set(seen.ticks)).toEqual(new Set([A, B]));
+    // il piano di ogni cliente si guarda subito, anche con i lavori a orario spenti, e poi di rado (decisione 585)
+    expect(seen.plans.sort()).toEqual([A, B].sort());
     expect(seen.listening).toBe(2);
     await until(() => seen.ticks.filter((t) => t === A).length >= 3);
     computer.stop();

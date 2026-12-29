@@ -84,8 +84,20 @@ function Months({ d, s }: { d: ClientDetail; s: ClientSocial }) {
               nascono immagini, reel e post, e dopo il tuo ultimo ok escono da soli.
             </p>
           </div>
+          {can.next?.state === 'unknown' ? (
+            <p className="max-w-[62ch] text-sm leading-relaxed text-text">
+              Di questo cliente HQ sa solo il nome: un piano scritto adesso andrebbe bene per chiunque. Prima
+              aggiungi il sito, il settore o due righe su cosa fa, poi Sole lo scrive da sola.
+            </p>
+          ) : null}
           {can.canPrepare ? (
-            <NewMonth free={free} off={soleOff} busy={s.busy !== null} onStart={start} main />
+            <NewMonth
+              free={free}
+              off={soleOff}
+              busy={s.busy !== null}
+              onStart={start}
+              main={can.next?.state !== 'unknown' && can.next?.state !== 'soon'}
+            />
           ) : (
             <p className="text-sm text-text-dim">Lo fa partire chi segue questo cliente.</p>
           )}

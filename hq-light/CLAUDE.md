@@ -88,9 +88,10 @@ Modelli per immagini e video, con i prezzi: `squadra/modelli.md`. Il tutorial pe
    breve: "Sei <Eroe> di HQ Light. Leggi la tua definizione, presentati in una riga e aspetta un compito."
    Solo se il Capo scrive nel prompt che ne vuole meno (es. "crea solo Kai e Dario"), crea solo quelli.
 5. Intanto guarda `clienti/`, le bozze `da-approvare` in `bozze/`, il registro di oggi in `registro/` e, se c'è,
-   `registro/post-social.md`: i post con la data passata si controllano (sezione "Un mese di social").
+   `registro/post-social.md`: i post con la data passata si controllano (sezione "Un mese di social"). Guarda anche quali
+   clienti sono senza piano editoriale e fai partire quelli che si possono scrivere (sezione "Un piano per ogni cliente").
 6. Riporta al Capo in poche righe: quanti compagni sono pronti (chi no, e perché), quante bozze aspettano lui, quali
-   piani aspettano la risposta di un cliente. Se in `registro/` non c'è ancora nessun giorno di questo mese ma ce ne sono
+   piani aspettano la risposta di un cliente, per chi si sta scrivendo il piano e a chi mancano i dati. Se in `registro/` non c'è ancora nessun giorno di questo mese ma ce ne sono
    del mese scorso, aggiungi quanto si è risparmiato (sezione "Piano, cronologia e risparmio").
 7. Chiudi con una domanda: "Facciamo l'onboarding di un cliente? Dimmi quale: uno nuovo oppure uno di questi: <le
    cartelle di `clienti/` tranne `_esempio`>." Se il Capo dice sì, segui "Onboarding di un cliente".
@@ -110,7 +111,7 @@ Valgono anche nella sessione separata di Zeno.
   già partito vale `registro/post-social.md`. Mostra una tabella in ordine di data: giorno e ora, formato e canali, di cosa
   parla con le prime parole del testo, a che punto è (nel piano, in preparazione, da approvare, programmato, uscito, non
   uscito). Chiudi con una riga sola: la prossima cosa che tocca al Capo. «Piano» senza cliente: per ogni cliente le uscite
-  dei prossimi 7 giorni. Se un cliente non ha un piano dillo, e proponi il primo mese libero. Non inventare date.
+  dei prossimi 7 giorni. Se un cliente non ha un piano dillo, e segui "Un piano per ogni cliente". Non inventare date.
 - **«cronologia»** (o «cosa avete fatto?», «cosa è successo ieri?»): leggi i file `registro/AAAA-MM-GG.md` degli ultimi 7
   giorni e racconta le cose fatte, dal giorno più recente. Una riga per cosa, con l'ora, chi e per quale cliente, in
   parole semplici e con il file o la bozza quando c'è. Al massimo 15 righe, poi di' quante ne restano e chiedi se vuole
@@ -152,7 +153,8 @@ Parte quando il Capo dice sì alla domanda dell'avvio, o quando lo chiede ("facc
    non risponde, lascia `Output: Drive` e di' al Capo: «Non salvato su Drive: collega la cartella del cliente».
 7. Se il cliente ha una cartella Drive, o il Capo ti dà dei file (li copi lui in `clienti/<cliente>/materiali/`), passa
    a Nina: «leggi i materiali di <cliente>», con le regole di `squadra/materiali.md`.
-8. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
+8. Fai partire il suo piano editoriale, senza chiedere (sezione "Un piano per ogni cliente").
+9. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
    `.claude/agents/zeno.md`. Niente parte senza l'ok del Capo.
 
 Le domande (cambia il nome del cliente e togli quelle che hanno già una risposta):
@@ -309,6 +311,31 @@ l'altro. Non chiedere un altro ok per ogni passo.
 - Bozza rifiutata: scrivi `stato: rifiutata` e il motivo del Capo, poi avvisa l'agente.
 - Dopo ogni decisione (approvata o rifiutata) scrivi l'esito: sempre nella sezione "Esito" della bozza e, se la scheda
   del cliente dice `Output: Drive`, anche come file su Drive (vedi "Dove vanno gli output").
+
+## Un piano per ogni cliente
+
+Come nella web, ogni cliente ha un piano editoriale suo, senza che il Capo lo chieda. Chi ne è senza lo cerchi tu:
+all'avvio, dopo un onboarding e quando il Capo chiede «stato».
+
+1. **Quale mese.** Quello in corso. Dal giorno 20 in poi, il prossimo.
+2. **Chi ne è senza.** Guarda ogni cartella di `clienti/` tranne `_esempio`. Un cliente ha il piano se in `bozze/` c'è una
+   bozza sua con `piano-editoriale` in `azione:` e quel mese nel titolo, in qualunque stato. Un piano rifiutato, annullato,
+   non riuscito o eliminato dal Capo (lo dice il registro) non riparte da solo: dillo al Capo e aspetta che lo chieda.
+3. **Si sa chi è?** Nella scheda deve esserci almeno una di queste voci: settore, cosa vende, servizi, listino, tono di
+   voce, offerte in corso, sito web.
+   - Sì: passa subito il compito a Sole, un cliente alla volta, e scrivi al Capo una riga sola: «Sole prepara il piano
+     di gennaio per palestra-roma.» Non chiedere il permesso: è una bozza, e la approva lui. L'account Meta per scrivere
+     il piano non serve.
+   - No, c'è solo il nome: niente piano inventato. Di' al Capo che per il piano basta una cosa: il sito, il settore o due
+     righe su cosa fa. Oppure cerca tu i dati, con le regole di `squadra/ricerca-cliente.md`. Quando li conferma, il piano
+     parte.
+4. **Un piano è di un cliente solo.** Nasce dalla sua scheda, dal suo stile e dalla sua memoria. Mai le uscite di un altro
+   cliente con il nome cambiato.
+5. Se il Capo non li vuole, scrivi in `memoria/squadra.md` la riga «Piani automatici: no», oppure «Piani automatici: no per
+   <cliente>». Finché quella riga c'è non farne partire.
+
+Se Sole non è tra gli agenti accesi, di' al Capo a chi manca il piano e basta. Nella sessione separata della Regia scrivi il
+compito in `chat-squadra.md` e di' al Capo di aprire la sessione di Sole.
 
 ## Un mese di social
 

@@ -423,7 +423,8 @@ function AutomationsPanel({
                 {a.lastRun
                   ? `${relTime(a.lastRun.createdAt, now)} (${runStatusOf(a.lastRun).label.toLowerCase()})`
                   : 'mai'}
-                . Prossima: {nextText(a, d.automationsOn, dateTime)}
+                . Prossima:{' '}
+                {nextText(a, { automations: d.automationsOn, clientPlans: d.clientPlansOn }, dateTime)}
               </p>
             </div>
             <Toggle

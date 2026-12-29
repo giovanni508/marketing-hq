@@ -141,6 +141,43 @@ describe('piano editoriale', () => {
     expect(claude).toMatch(/Non inventare date\./);
     expect(leggi('squadra/tutorial.md')).toMatch(/«piano di <cliente>»/);
   });
+
+  // decisione 585: nella light non c'è un orologio, chi è senza piano lo cerca la Regia
+  it('ogni cliente ha il suo, senza chiederlo: la Regia cerca chi ne è senza e lo passa a Sole', () => {
+    const claude = leggi('CLAUDE.md');
+    const da = claude.indexOf('\n## Un piano per ogni cliente\n');
+    const regola = claude.slice(da, claude.indexOf('\n## ', da + 5)).replace(/\s+/g, ' ');
+    expect(da).toBeGreaterThan(0);
+    expect(regola).toMatch(/Dal giorno 20 in poi, il prossimo\./);
+    expect(regola).toMatch(/passa subito il compito a Sole, un cliente alla volta/);
+    expect(regola).toMatch(/Non chiedere il permesso: è una bozza, e la approva lui\./);
+    expect(regola).toMatch(/L'account Meta per scrivere il piano non serve\./);
+    // del solo nome non si inventa niente, e un piano rifiutato non torna da solo
+    expect(regola).toMatch(/c'è solo il nome: niente piano inventato/);
+    expect(regola).toMatch(/rifiutato, annullato, non riuscito o eliminato dal Capo/);
+    expect(regola).toMatch(/«Piani automatici: no»/);
+    // la richiamano l'avvio, l'onboarding e «piano di <cliente>»
+    expect(claude.match(/"Un piano per ogni cliente"/g)?.length).toBe(3);
+  });
+
+  it('le voci che bastano per scriverlo sono nella scheda del cliente', () => {
+    const scheda = leggi('clienti/_esempio/scheda.md');
+    for (const voce of [
+      'Settore',
+      'Cosa vende',
+      'Servizi',
+      'Listino',
+      'Tono di voce',
+      'Offerte in corso',
+      'Sito web',
+    ])
+      expect(scheda).toMatch(new RegExp(`^- ${voce}`, 'm'));
+  });
+
+  it('Sole non aspetta più una data fissa', () => {
+    for (const file of ['.claude/agents/sole.md', 'squadra/chi-fa-cosa.md'])
+      expect(leggi(file)).not.toMatch(/Il 24 del mese|Ultima settimana del mese/);
+  });
 });
 
 describe('cronologia', () => {

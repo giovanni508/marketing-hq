@@ -632,7 +632,7 @@
       "name": "Piano editoriale testuale: date, formati, temi, testi",
       "trigger": {
         "type": "schedule",
-        "cron": "0 9 24 * *",
+        "cron": "0 0 20 * *",
         "timezone": "Europe/Rome"
       },
       "tools": ["hq-memory", "playbook"],

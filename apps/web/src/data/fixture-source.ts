@@ -24,6 +24,7 @@ import {
   type ClientImportItem,
   type ClientImportSource,
   type ClientOffer,
+  type ClientPlan,
   ClientProfilePatch,
   type ClientProfileView,
   type ClientResearch,
@@ -69,6 +70,7 @@ import {
   historyImportTag,
   htmlToStyleText,
   isClaudeCodeOpen,
+  isClientKnown,
   isDiscoveryActive,
   isResearchActive,
   isSocialAccount,
@@ -90,6 +92,7 @@ import {
   NewClientInput,
   type NewWorkspaceInput,
   PILOT_CLIENT_ID,
+  PLAN_AUTOMATION,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
   pickSocialAccounts,
@@ -156,7 +159,7 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from './ag
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { cronRunsPerWeek, nextCronRun } from './cron.ts';
 import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
-import { DEMO_SOCIAL_STOP, demoSocialMonths, isDemoSocialPost } from './fixture-social.ts';
+import { DEMO_SOCIAL_STOP, demoClientPlan, demoSocialMonths, isDemoSocialPost } from './fixture-social.ts';
 import { FixtureTelegram } from './fixture-telegram.ts';
 import { demoLanding, demoSearch } from './officina-demo.ts';
 import {
@@ -2446,7 +2449,23 @@ export class FixtureDataSource implements DataSource {
         driveLinked: ws.driveFolders.some((f) => f.clientId === client.id && f.isRoot),
         accountsOk: ws.accounts.filter((a) => a.clientId === client.id && !isSocialAccount(a)).length >= 2,
         research: this.canManage(ws, client.id) ? researchMark(this.researches.get(client.id)?.r) : null,
+        plan: this.clientPlan(ws, client),
+        canStartPlan: this.canManage(ws, client.id),
       };
+    });
+  }
+
+  private clientPlan(ws: WsState, client: Client): ClientPlan | null {
+    if (client.status !== 'active' && client.status !== 'onboarding') return null;
+    return demoClientPlan(client.id, this.now(), {
+      agentOn: ws.toggles.some(
+        (t) => t.clientId === client.id && t.agentSlug === 'wanda-maximoff' && t.enabled,
+      ),
+      known: isClientKnown({
+        ...client,
+        sectors: ws.clientSectors.filter((s) => s.clientId === client.id).length,
+      }),
+      automatic: ws.settings.clientPlans,
     });
   }
 
@@ -3010,6 +3029,8 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     return {
       months: wsId === SP ? demoSocialMonths(clientId) : [],
+      next: this.clientPlan(ws, ws.clients.find((c) => c.id === clientId) as Client),
+      computerOn: true,
       accounts: ws.accounts.filter((a) => a.clientId === clientId && isSocialAccount(a)),
       canLead: this.canManage(ws, clientId),
       canPublish: this.roleIn(ws) === 'capo',
@@ -3362,6 +3383,7 @@ export class FixtureDataSource implements DataSource {
       const next =
         automation.trigger.type === 'schedule' &&
         automation.phase1 === 'active' &&
+        automation.id !== PLAN_AUTOMATION &&
         (ws.settings.automationsOnSince || automation.builtin)
           ? nextCronRun(scheduleOf(automation.trigger, ws.settings).cron, sim)
           : null;
@@ -3420,6 +3442,7 @@ export class FixtureDataSource implements DataSource {
       launchBlockers: this.launchBlockers(ws, entry, clientId),
       canEditOptions: this.roleIn(ws) !== 'viewer',
       automationsOn: !!ws.settings.automationsOnSince,
+      clientPlansOn: ws.settings.clientPlans,
       canToggle:
         !!clientId &&
         (this.roleIn(ws) === 'capo' || (this.roleIn(ws) === 'manager' && this.assigned(ws, clientId))),
@@ -5780,7 +5803,9 @@ export class FixtureDataSource implements DataSource {
     const clients = ws.clients.filter((c) => c.status === 'active' || c.status === 'onboarding');
     const items = AGENT_CATALOG.flatMap((entry) =>
       automationsOf(entry.slug).flatMap((a) => {
-        if (a.trigger.type !== 'schedule' || a.phase1 !== 'active' || a.builtin) return [];
+        // il piano editoriale ha il suo interruttore (decisione 585)
+        if (a.trigger.type !== 'schedule' || a.phase1 !== 'active' || a.builtin || a.id === PLAN_AUTOMATION)
+          return [];
         const on = clients.filter(
           (c) =>
             ws.toggles.some((t) => t.clientId === c.id && t.agentSlug === entry.slug && t.enabled) &&
@@ -5805,6 +5830,7 @@ export class FixtureDataSource implements DataSource {
     ).sort((a, b) => b.perWeek - a.perWeek);
     return {
       onSince: ws.settings.automationsOnSince ?? null,
+      clientPlans: ws.settings.clientPlans,
       perWeek: items.reduce((n, i) => n + i.perWeek, 0),
       items,
       canManage: this.roleIn(ws) === 'capo',
@@ -5820,6 +5846,20 @@ export class FixtureDataSource implements DataSource {
       actor: this.personActor(),
       type: 'automations.toggled',
       summary: `${this.me().displayName} ha ${on ? 'acceso' : 'spento'} i lavori a orario`,
+      subject: null,
+    });
+    this.emit(wsId, 'settings', 'agents', 'clients', 'activity');
+  }
+  async setClientPlans(wsId: Id, on: boolean): Promise<void> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    this.requireCapo(ws);
+    ws.settings = { ...ws.settings, clientPlans: on };
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'automations.toggled',
+      summary: `${this.me().displayName} ha ${on ? 'acceso' : 'spento'} «Un piano per ogni cliente»`,
       subject: null,
     });
     this.emit(wsId, 'settings', 'agents', 'clients', 'activity');

@@ -117,7 +117,7 @@ function Scheda({
         <PlanColumn
           s={social}
           manage={tab === 'social'}
-          onManage={() => jump('social')}
+          onTab={jump}
           className="mb-5 self-start @[45rem]:sticky @[45rem]:top-7 @[45rem]:col-start-1 @[45rem]:row-span-2 @[45rem]:row-start-1 @[45rem]:mb-0 @[45rem]:max-h-[calc(100dvh-8.75rem)]"
         />
         <div ref={tabs} className="@container min-w-0 scroll-mt-20 md:scroll-mt-4 @[45rem]:col-start-2">

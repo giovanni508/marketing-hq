@@ -121,20 +121,7 @@ export function nextMonth(month: string): string {
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
 }
 
-/**
- * Mese del piano editoriale di una run programmata: con l'opzione `periodo: "mese successivo"` (Sole, il 24 del
- * mese) il mese dopo quello dello scatto, altrimenti quello dello scatto. Sempre nel fuso del workspace.
- */
-export function socialPlanPeriod(
-  options: Record<string, unknown> | undefined,
-  at: Date,
-  timeZone: string = DEFAULT_TIME_ZONE,
-): string {
-  const month = romeMonth(at, timeZone);
-  return options?.periodo === 'mese successivo' ? nextMonth(month) : month;
-}
-
-/** Dal giorno 20 un piano chiesto a mano (o da un piano di Zeno) è quello del mese dopo (decisione 530). */
+/** Dal giorno 20 il piano da scrivere è quello del mese dopo, chiesto a mano (decisione 530) o partito da solo (585). */
 export const SOCIAL_NEXT_MONTH_FROM_DAY = 20;
 
 /** La scelta esplicita di chi lancia: `mese` o `periodo` "AAAA-MM", "mese corrente" o "mese successivo". */

@@ -83,7 +83,7 @@ describe('create_client', () => {
         .filter((t) => t.enabled)
         .map((t) => t.agentSlug)
         .sort(),
-    ).toEqual(['alfred', 'charles-xavier', 'victor-stone']);
+    ).toEqual(['alfred', 'charles-xavier', 'victor-stone', 'wanda-maximoff']);
     expect(toggles.find((t) => t.agentSlug === 'nick-fury')?.enabled).toBe(false);
     const accounts = await capo().clientExtras.listAccounts(c.id);
     expect(accounts.map((a) => `${a.service}/${a.kind}`).sort()).toEqual([
@@ -261,7 +261,7 @@ describe('primo accesso: super admin e create_workspace', () => {
     // il primo cliente nasce con i toggle di default
     const c = await root.asUser(NUOVO).clients.createNew({ workspaceId: ws.id, name: 'Primo cliente' });
     const on = (await root.asUser(NUOVO).clients.listAgentToggles(c.id)).filter((t) => t.enabled);
-    expect(on).toHaveLength(3);
+    expect(on).toHaveLength(4);
     // nessun dato demo: nessun altro membro, nessun altro cliente
     expect(
       await count(`select count(*)::int as n from public.members where workspace_id = $1`, [ws.id]),

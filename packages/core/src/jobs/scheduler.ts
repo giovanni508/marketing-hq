@@ -7,12 +7,13 @@ import type {
   EventBus,
   HqEvent,
   Id,
+  Job,
   JsonObject,
   Unsubscribe,
   WorkspaceSettings,
 } from '../contracts/index.ts';
-import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
-import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
+import { zonedDay } from '../defaults/time.ts';
+import { defaultSocialPeriod } from '../social/flow.ts';
 import { approvedPlanDraft, itemsToProduce } from '../social/month.ts';
 import type { HqStore } from '../store/extensions.ts';
 import {
@@ -104,8 +105,8 @@ export interface SkippedAutomation {
     | 'filter'
     /** Il job legge una casella personale (Gmail) e il Capo non ha indicato di chi è (decisione 130). */
     | 'no_mailbox_owner'
-    /** Il piano social del mese esiste ma è già oltre la fase "plan" (decisione 134): non si rifà. */
-    | 'social_plan_not_ready'
+    /** Del cliente si sa solo il nome: un piano sarebbe inventato, prima si completano i suoi dati (decisione 585). */
+    | 'unknown_client'
     /** Il cliente non ha l'account del servizio che serve (decisione 551); quale, in `service`. */
     | 'no_account'
     /** Lo fa già il piano di Zeno da cui nasce la bozza (decisione 551). */
@@ -145,6 +146,21 @@ export interface AutomationLoad {
   perWeek: number;
 }
 
+/**
+ * A che punto è il piano editoriale di un cliente per un mese: `done` = qualcuno l'ha già scritto o ci ha già provato,
+ * `working` = un lavoro è in coda o in corso, `missing` = nessuno.
+ */
+export type PlanProgress = 'done' | 'working' | 'missing';
+export type PlanProgressReader = (q: {
+  workspaceId: Id;
+  clientId: Id;
+  period: string;
+  automationId: string;
+}) => Promise<PlanProgress>;
+
+/** Come nasce il lavoro di un piano che parte da solo (`payload.trigger`): serve a ritrovarlo in coda. */
+export const CLIENT_PLANS_TRIGGER = 'client_plans';
+
 /** Un lavoro che parte da solo dopo l'ok a una bozza. */
 export interface FollowUp {
   agentSlug: string;
@@ -171,6 +187,8 @@ export interface SchedulerDeps {
   catchUpMs?: number;
   /** Stato dei clienti in poche letture (`createAutomationStateReader` di @hq/db); senza, un cliente alla volta. */
   states?: AutomationStateReader;
+  /** Serve a `coverPlans` (`createPlanProgressReader` di @hq/db). */
+  planProgress?: PlanProgressReader;
   /** Di chi è il computer su cui gira: i lavori `perPerson` li mette in coda per sé (decisione 550). */
   userId?: Id;
   /** Passi del piano di Zeno da cui nasce una bozza: ciò che il piano fa già non riparte dopo l'ok. */
@@ -207,6 +225,17 @@ const AFTER_OK = new Set(['draft.approved']);
 /** Stati di una bozza che una persona ha approvato. */
 const APPROVED = new Set(['approved', 'edited', 'executed', 'failed']);
 
+/**
+ * Chiuso senza che un agente abbia mai lavorato: nessun computer l'ha preso, quello che l'ha preso non poteva farlo, o i
+ * piani automatici sono stati spenti (`set_client_plans`). Uno annullato da una persona invece resta annullato.
+ */
+export const neverStarted = (j: Pick<Job, 'status' | 'lastError' | 'result'>): boolean =>
+  j.status === 'failed'
+    ? (j.lastError ?? '').startsWith('needs_device')
+    : j.status === 'cancelled'
+      ? j.lastError === 'client_plans_off'
+      : j.status === 'succeeded' && typeof (j.result as { skipped?: unknown } | null)?.skipped === 'string';
+
 /** Stato dei clienti letto una volta sola per giro. */
 type StateCache = Map<Id | null, Promise<AutomationClientState[]>>;
 
@@ -226,6 +255,8 @@ export class Scheduler {
   private readonly handled = new Map<string, string>();
   private readonly fireErrors = new Map<string, number>();
   private readonly settings = new Map<Id, { at: number; value: WorkspaceSettings }>();
+  /** Clienti e mesi che hanno già il loro piano: non si rileggono. */
+  private readonly planned = new Set<string>();
 
   constructor(deps: SchedulerDeps) {
     this.d = deps;
@@ -385,6 +416,13 @@ export class Scheduler {
     return value;
   }
 
+  /** La fanno partire i lavori a orario. Il piano editoriale no: ha la sua regola, cliente per cliente (`coverPlans`). */
+  private onTheClock(
+    a: AutomationSpec,
+  ): a is AutomationSpec & { trigger: Extract<AutomationSpec['trigger'], { type: 'schedule' }> } {
+    return a.trigger.type === 'schedule' && !a.builtin && a.socialStage !== 'plan';
+  }
+
   /** Automazioni a orario scattate e non ancora trattate da questo computer: nessuna lettura del database. */
   private due(workspaceId: Id, now: Date, settings: WorkspaceSettings) {
     const out: Array<{
@@ -395,7 +433,7 @@ export class Scheduler {
       key: string;
     }> = [];
     for (const { manifest, automation } of this.activeAutomations()) {
-      if (automation.trigger.type !== 'schedule' || automation.builtin) continue;
+      if (!this.onTheClock(automation)) continue;
       const last = lastFireOf(scheduleOf(automation.trigger, settings), now, this.d.catchUpMs);
       if (!last || last.overdue) continue;
       const key = `${workspaceId}:${automation.id}`;
@@ -453,7 +491,7 @@ export class Scheduler {
     }: { manifest: AgentManifest; automation: AutomationSpec; fire: Date; next: Date | null },
     cache: StateCache,
   ): Promise<ScheduleReport> {
-    let report = empty();
+    const report = empty();
     const { on, skipped } = await this.eligibleClients(workspaceId, manifest, automation, cache);
     report.skipped.push(...skipped);
     const targets: Array<Id | null> = this.isWorkspaceScoped(automation) ? (on.length > 0 ? [null] : []) : on;
@@ -466,38 +504,6 @@ export class Scheduler {
       trigger: 'schedule',
     };
     const key = `schedule:${fire.toISOString()}`;
-    // Fase social "plan" (Sole, #26): la bozza del piano del mese si crea prima del job, così la run ha il suo
-    // socialPlanId; un job per cliente, ciascuno col suo piano (decisione 134).
-    if (automation.socialStage === 'plan') {
-      const timeZone = (await this.settingsOf(workspaceId, 60_000)).timezone ?? DEFAULT_TIME_ZONE;
-      const period = socialPlanPeriod(automation.options, fire, timeZone);
-      for (const clientId of targets) {
-        if (!clientId) continue; // un piano social è sempre di un cliente
-        const ensured = await ensureMonthlySocialPlan(this.d.store, { workspaceId, clientId, period });
-        if (!ensured.ok) {
-          report.skipped.push({ automationId: automation.id, clientId, reason: 'social_plan_not_ready' });
-          continue;
-        }
-        report = merge(
-          report,
-          await this.enqueueFor(
-            workspaceId,
-            manifest,
-            automation,
-            [clientId],
-            key,
-            {
-              ...payload,
-              options: { socialPlanId: ensured.plan.id },
-              socialPlanPeriod: period,
-            },
-            'schedule',
-            0,
-          ),
-        );
-      }
-      return report;
-    }
     // uno a testa: ogni computer mette in coda quello della sua persona, che lo esegue con il proprio Claude
     const person = automation.perPerson && targets.length > 0 ? (this.d.userId ?? null) : null;
     if (person && !(await this.worksOn(workspaceId, person, on))) {
@@ -508,6 +514,84 @@ export class Scheduler {
       report,
       await this.enqueueFor(workspaceId, manifest, automation, targets, key, payload, 'schedule', 0, person),
     );
+  }
+
+  /**
+   * Un piano per ogni cliente (decisione 585): dove Sole è accesa e il piano del mese manca, lo mette in coda. Il mese è
+   * quello in corso, o il prossimo dal giorno 20. Non dipende dai lavori a orario ma dal suo interruttore, e recupera da
+   * sé: un cliente nuovo, un computer rimasto spento, Sole accesa dopo. Si prova una volta sola per cliente e mese; se il
+   * lavoro non era mai partito si riprova, al massimo una volta al giorno. Si può chiamare spesso.
+   */
+  async coverPlans(workspaceId: Id): Promise<ScheduleReport> {
+    const found = this.activeAutomations().find(
+      ({ automation: a }) => a.socialStage === 'plan' && !a.builtin,
+    );
+    const { planProgress } = this.d;
+    if (!found || !planProgress) return empty();
+    // l'interruttore e il fuso si rileggono ogni volta: si passa di qui di rado
+    const { clientPlans, timezone } = await this.settingsOf(workspaceId);
+    if (!clientPlans) return { ...empty(), off: true };
+    const { manifest, automation } = found;
+    const now = this.now();
+    const period = defaultSocialPeriod(now, timezone);
+    const cache: StateCache = new Map();
+    const { on, skipped } = await this.eligibleClients(workspaceId, manifest, automation, cache);
+    const known = new Map((await cache.get(null))?.map((s) => [s.clientId, s.known]));
+    let report: ScheduleReport = { ...empty(), skipped };
+    for (const clientId of on) {
+      const what = `${clientId}:${period}`;
+      if (this.planned.has(what)) continue;
+      if (!known.get(clientId)) {
+        report.skipped.push({ automationId: automation.id, clientId, reason: 'unknown_client' });
+        continue;
+      }
+      try {
+        const progress = await planProgress({ workspaceId, clientId, period, automationId: automation.id });
+        if (progress === 'working') continue;
+        const prefix =
+          progress === 'missing'
+            ? await this.planAttempt(workspaceId, clientId, automation.id, period, zonedDay(now, timezone))
+            : 'done';
+        if (prefix === 'done') this.planned.add(what);
+        if (prefix === 'done' || prefix === 'tomorrow') continue;
+        report = merge(
+          report,
+          await this.enqueueFor(
+            workspaceId,
+            manifest,
+            automation,
+            [clientId],
+            prefix,
+            { options: { mese: period }, trigger: CLIENT_PLANS_TRIGGER },
+            // come ciò che chiede una persona: se il computer si spegne aspetta che torni
+            'after_approval',
+            0,
+          ),
+        );
+      } catch (e) {
+        // un cliente che non si riesce a leggere non ferma gli altri: ci si riprova al giro dopo
+        report.errors.push({ automationId: automation.id, message: (e as Error).message });
+      }
+    }
+    return report;
+  }
+
+  /** La chiave del prossimo tentativo per un mese che nessuno ha ancora scritto. */
+  private async planAttempt(
+    workspaceId: Id,
+    clientId: Id,
+    automationId: string,
+    period: string,
+    today: string,
+  ): Promise<string> {
+    const first = `piano:${period}`;
+    const again = `${first}:${today}`;
+    const jobOf = (prefix: string) =>
+      this.d.store.jobs.findByDedupeKey(workspaceId, `${prefix}:${automationId}:${clientId}`);
+    const before = await jobOf(first);
+    if (!before) return first;
+    if (!neverStarted(before)) return 'done';
+    return (await jobOf(again)) ? 'tomorrow' : again;
   }
 
   /** La persona lavora su almeno uno di questi clienti: il Capo su tutti, gli altri su quelli assegnati. */
@@ -931,7 +1015,7 @@ export class Scheduler {
     const cache: StateCache = new Map();
     const items: AutomationLoad[] = [];
     for (const { manifest, automation } of this.activeAutomations()) {
-      if (automation.trigger.type !== 'schedule' || automation.builtin) continue;
+      if (!this.onTheClock(automation)) continue;
       const { on } = await this.eligibleClients(workspaceId, manifest, automation, cache);
       if (on.length === 0) continue;
       const clients = this.isWorkspaceScoped(automation) ? 1 : on.length;

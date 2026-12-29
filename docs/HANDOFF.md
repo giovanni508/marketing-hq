@@ -23,7 +23,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-584** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **585** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-585** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **586** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
@@ -194,12 +194,21 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
+**Ogni cliente ha il suo piano, senza chiederlo (585, ramo `feat/un-piano-per-cliente`, 29/12).** Parole di Giovanni: «ogni cliente deve avere il suo piano».
+- **Com'è.** Il computer HQ, all'avvio e ogni 5 minuti, trova i clienti senza il piano del mese (dal giorno 20, del mese dopo) e lo fa scrivere a Sole, uno alla volta. Resta una bozza da approvare. Interruttore «Un piano per ogni cliente» in Team → Agenzia, **acceso di partenza**, separato da «Lavori a orario».
+- **Quando non parte.** Computer spento; interruttore spento; Sole spenta per quel cliente; del cliente si sa solo il nome; piano già rifiutato, annullato a mano o finito male. L'app dice quale di questi e cosa fare, nell'elenco dei clienti e nella colonna di sinistra.
+- **Difetti veri corretti.** Piano, immagini, post, testi degli annunci e reel venivano rifiutati a chi non aveva un account Meta, anche se non lo usano (`needsMetaAccount`, nel runner e nel server web). Sui clienti nuovi Sole nasceva spenta.
+- **Dove sta il codice.** `coverPlans` in `packages/core/src/jobs/scheduler.ts`; stato del piano `packages/core/src/social/client-plan.ts`; letture `packages/db/src/store/{automation-state,client-plans}.ts`; giro del computer `packages/runtime/src/computer/computer.ts`; parole dell'app `apps/web/src/lib/piano-clienti.ts`; avviso `apps/web/src/app/(app)/clienti/piani.tsx`.
+- **Nella simulazione locale il giro automatico non c'è:** sul server di prova un piano parte solo con il pulsante. Il giro è coperto dalle prove del runtime.
+- **Light.** Sezione «Un piano per ogni cliente» in `CLAUDE.md` (`pianoPerCliente` in `scripts/hq-light/genera.ts`). Provata con Claude vero su tre clienti inventati: giusti tutti e tre.
+- **Mai visto dal vivo:** un piano scritto da solo in produzione. Il computer HQ è spento, e del cliente vero di Giovanni si conoscono solo l'account GoHighLevel e la cartella Drive: risulta «mancano i dati del cliente» finché non si scrive il sito, il settore o due righe.
+
 **Il piano editoriale a sinistra, per ogni cliente (584, ramo `feat/piano-cliente`, 29/12).** Parole di Giovanni: «adesso aggiungiamo per ogni cliente sezione di sx con piano editoriale già in anteprima con date ecc perchè sarà fulcro del software».
 - **Com'è.** Nella pagina del cliente la colonna di sinistra è il piano, sempre aperta: mese con le frecce, calendario, prossima cosa da fare, uscite con giorno, ora, canali, testo e stato. A destra le altre sezioni. Sul telefono viene subito dopo il nome. Clic su un'uscita = post intero (`ItemSheet`).
 - **Dove sta il codice.** Logica pura `apps/web/src/lib/piano-cliente.ts`; colonna `apps/web/src/components/social/plan-column.tsx`; `use-social.tsx` legge una volta sola per colonna e scheda «Social». Due colonne da 45rem di larghezza interna (`@container/cliente`).
 - **Dati di esempio.** `apps/web/src/data/fixture-social.ts`: dicembre 2026 pieno e gennaio 2027 dal cliente. Per vederli: `DATI=fixture` con `scripts/lavoro/foto.mjs`.
 - **Tailwind.** Per nascondere in un contenitore con nome serve `@min-[45rem]/cliente:hidden`: la forma `@[45rem]/cliente:hidden` non genera la regola.
-- **Passi possibili dopo, da proporre a Giovanni.** (1) Miniature vere di immagini e reel: il computer HQ salva una copia piccola quando genera il file (serve una migrazione, la prossima è `20261220004400`); ha senso dopo la prima generazione vera. (2) Una voce «Piano» nella barra a sinistra con il calendario di tutti i clienti. (3) Spostare un'uscita trascinandola nel calendario.
+- **Passi possibili dopo, da proporre a Giovanni.** (1) Miniature vere di immagini e reel: il computer HQ salva una copia piccola quando genera il file (serve una migrazione); ha senso dopo la prima generazione vera. (2) Una voce «Piano» nella barra a sinistra con il calendario di tutti i clienti. (3) Spostare un'uscita trascinandola nel calendario.
 
 **«Caverna viva» (2026-12-22, richiesta grande di Giovanni; piano in `docs/superpowers/plans/2026-12-22-caverna-viva.md`). Tutto unito e pubblicato** (ramo `feat/cv-integra`; prima uscita con la sola grafica alle 16:16, seconda con tutto il resto la sera del 22/12, vedi §9).
 - **Grafica (489, 520-529; solo web).** La Caverna è sempre accesa dietro; ogni pagina è una lastra a tutto schermo che si sovrappone alla precedente; chat fissa a destra da 1280 px (sotto, si apre dal bottone); ambra = tocca a te, acqua = stanno lavorando.
@@ -229,7 +238,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **HQ Light, seconda tornata (2026-12-21, fatta: decisioni 453-462, pubblicata anche su https://github.com/giovanni508/hq-Light).** Avvio con `claude --dangerously-skip-permissions` (richiesta di Giovanni), guardia che blocca e non chiede mai. Testo storico: Fatto: all'avvio sempre i 18 compagni; onboarding in un messaggio (22 domande, un vocale), poi domanda Drive o locale (decisioni 453-457). In corso (subagente): repo a sé https://github.com/giovanni508/hq-Light (`pnpm hq-light:pubblica` = `git subtree split --prefix hq-light` + push su main; la copia resta qui), clone e `git pull --ff-only` all'avvio, `.gitignore` per i dati locali, esecuzione dell'agente dopo l'ok del Capo con la guardia che ammette la scrittura solo con una bozza approvata (decisioni 458+). **Decisione di Giovanni:** gli agenti eseguono da soli dopo l'ok, **anche nella web** (oggi su 26 azioni reali o di spesa: 9 eseguite dall'agente, 10 a mano, 7 spese simulate; circa 22 automazioni «in arrivo»): da fare a passi, prima ciò che il connettore sa già fare, le spese vere per ultime.
 
-**Meta nelle run della web: risolto.** La vecchia nota diceva che senza una sonda gli strumenti Meta sparivano da ogni run. Oggi `checkMeta` (`packages/core/src/runner/runner.ts`) li dà all'agente se il cliente ha un ad account agganciato, e la guardia (`guard/meta-scope.ts`) tiene ogni chiamata su quell'account. Senza ad account un agente di Meta non si lancia (536).
+**Meta nelle run della web: risolto.** La vecchia nota diceva che senza una sonda gli strumenti Meta sparivano da ogni run. Oggi `checkMeta` (`packages/core/src/runner/runner.ts`) li dà all'agente se il cliente ha un ad account agganciato, e la guardia (`guard/meta-scope.ts`) tiene ogni chiamata su quell'account. Senza ad account non parte un lavoro che usa Meta (536, 585): report, commenti, budget, campagne. Piano, immagini, post, testi degli annunci e reel partono lo stesso.
 
 **Agenti con dati veri e lavori a orario (pubblicato il 23/12 dal ramo `feat/cv-letture-ghl`, decisioni 548-552, 554 prima parte, 556, 557).** Nati dai giri con Claude vero su account GoHighLevel e Meta finti (`apps/web/server/scenario/`).
 - **Cosa leggono gli agenti (548).** Gus, Vera, Rio, Mira, Nilo e Pia leggono da GoHighLevel solo i gruppi dichiarati nel manifest, senza telefoni, email, indirizzi e dati delle carte. La pagina dell'agente lo dice in una frase.
@@ -270,6 +279,8 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **Prima di tutto, sul PC:** il computer HQ è spento (§5). Finché è spento nessun agente lavora dalla web. Si riaccende rifacendo il comando di «Collega Claude», che porta anche il codice nuovo.
 
+**Il primo piano scritto da solo (585):** computer HQ acceso e, del cliente, almeno il sito, il settore o due righe su cosa fa. Entro 5 minuti nell'elenco dei clienti deve comparire «in coda», poi «Sole lo sta scrivendo», poi «da approvare». Consuma il piano Claude di chi ha il computer acceso.
+
 **«Passa a Claude Code», mai provato dal vivo** (guida in `docs/guide/passa-a-claude-code.md`):
 1. computer HQ aggiornato e acceso, circa 9 GB di memoria liberi;
 2. bottone «Passa a Claude Code», poi Giovanni risponde alla domanda sulla fiducia della cartella (il percorso contiene `HQ-Lab-Claude`);
@@ -288,7 +299,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 **Scelte che restano a Giovanni:** ripulire le vecchie righe di `run_events` in produzione, che hanno ancora gli input grezzi degli strumenti (non si torna indietro); aggiungere `C:\Users\UTENTE\.local\bin` al PATH di Windows.
 
 0. **Drive (decisioni 447-452):** dopo la migrazione 51, il pull sul PC e «Riavvia»: lanciare un agente su un cliente con la cartella Drive collegata e vedere scheda della bozza e resoconto su Drive; approvare o rifiutare e, entro un minuto, il file «Esito» accanto alla scheda; su un cliente senza cartella, l'avviso rosso in Live e in Approvazioni.
-0b. **Ad account Meta:** agganciarlo a ogni cliente con «Rileva account». Senza, gli agenti di Meta non partono.
+0b. **Ad account Meta:** agganciarlo a ogni cliente con «Rileva account». Senza, i lavori che usano Meta (report, commenti, budget, campagne) non partono.
 
 1. Provare **la chat**: Giovanni scrive "ciao come state" nella chat della squadra e devono rispondere 1-3 agenti con "sta scrivendo…" (decisioni 382-389). Non è ancora provato dal vivo.
 2. Provare **"Rileva account da GHL e Meta"** nel nuovo cliente (decisioni 390-397). Non è ancora provato dal vivo.
@@ -403,6 +414,10 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 09:30 | **Piano a sinistra, rifinito**: mese di esempio pieno, via l'elenco doppio nella scheda «Social», un solo pulsante ambra in pagina, linguette che sfumano quando ce n'è ancora, scheletro a due colonne, passo «clienti» del tutorial. 16 prove nuove. Light: «piano di <cliente>». Visto a 1920, 1440, 1280 e 390 px senza errori. |
 | 2026-12-29 09:34 | Prove: core 1105, db 893, agents 348, runtime 414, web 1442, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15. Light, «piano di <cliente>» con Claude vero su un cliente inventato e senza connettori: date e stati giusti, e la prossima cosa da fare. |
 | 2026-12-29 09:37 | **Decima uscita online**: `main` e `review/produzione` a `1bd5afa`, Vercel «web» riuscito alle 09:35; pagine senza accesso controllate da computer e da telefono senza errori. Light pubblicata su hq-Light (`f998a47`), uguale nel clone nuovo. Codice del PC di Giovanni aggiornato (computer HQ ancora spento). Nessuna migrazione. **Non provato** online con un accesso vero né con un piano vero di un cliente. |
+| 2026-12-29 14:45 | **Ogni cliente deve avere il suo piano (585), inizio** sul ramo `feat/un-piano-per-cliente` (richiesta di Giovanni). Perché non succedeva: serviva l'interruttore «Lavori a orario», Sole nasceva spenta e senza account Meta veniva rifiutata. Regola nuova nel computer HQ e migrazione `20261220004400`. |
+| 2026-12-29 14:58 | **Un piano per ogni cliente, app e prove**: stato del piano nell'elenco dei clienti, avviso con pulsante, colonna di sinistra che dice cosa lo ferma, interruttore in Team → Agenzia. Due difetti trovati dalle prove e corretti: spegnendo e riaccendendo i piani annullati non ripartivano; uno annullato a mano al secondo tentativo ripartiva il giorno dopo. |
+| 2026-12-29 15:06 | **Un piano per ogni cliente, light e prova a mano**: regola nella light, provata con Claude vero su tre clienti inventati (dati presenti, solo nome, piano rifiutato): giusti tutti e tre. Sul server di prova premuto davvero «Accendi Sole e falle scrivere il piano»: Sole parte e l'avviso sparisce. Pagine viste a 1920, 1440, 1280 e 390 px senza errori né scorrimento di lato. |
+| 2026-12-29 15:15 | Prove: core 1111, db 901, agents 351, runtime 414, web 1462, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15; costruzione come Vercel riuscita. Tre prove del cliente immaginario erano rosse: aspettavano che Kai senza account Meta non partisse. Con la 585 conta il lavoro: i testi degli annunci si preparano, ciò che usa Meta resta bloccato. Prova spostata su un lavoro che usa Meta, documenti corretti. |
 
 ## 10. Ricette di ogni giorno
 

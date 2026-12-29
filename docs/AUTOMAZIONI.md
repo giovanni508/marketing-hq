@@ -61,7 +61,7 @@
 
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
-| 26 | Piano editoriale testuale: date, formati, temi, testi | Ultima settimana del mese | Memoria, playbook | Bozza |
+| 26 | Piano editoriale testuale: date, formati, temi, testi | Da sola, per ogni cliente che non ha il piano: il mese in corso o, dal giorno 20, quello dopo (decisione 585) | Memoria, playbook | Bozza |
 | 27 | Visual e caption definitivi, solo a piano approvato | Quando il cliente approva il piano | Higgsfield, MuAPI | Spesa |
 | 28 | Pubblicazione diretta su Facebook e Instagram | Quando i file sono pronti; esce alle date del piano (i post li prepara HQ) | GoHighLevel (pianificatore social) | Azione reale |
 | 29 | Report social | Lunedì | Meta | Bozza |

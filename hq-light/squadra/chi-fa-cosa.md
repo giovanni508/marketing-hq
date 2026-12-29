@@ -47,7 +47,7 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
-| `wanda-maximoff.piano-editoriale` | Piano editoriale testuale: date, formati, temi, testi | Ultima settimana del mese | Bozza | Bozza da far leggere al Capo |
+| `wanda-maximoff.piano-editoriale` | Piano editoriale testuale: date, formati, temi, testi | Per ogni cliente, dal giorno 20 per il mese dopo | Bozza | Bozza da far leggere al Capo |
 | `wanda-maximoff.visual-e-caption` | Visual e caption definitivi, solo a piano approvato | Dopo approvazione del piano | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
 | `wanda-maximoff.pubblicazione-fb-ig` | Pubblicazione diretta su Facebook e Instagram | Alle date del piano, contenuti approvati | Azione reale | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
 | `wanda-maximoff.report-social` | Report social | Lunedì | Bozza | Bozza da far leggere al Capo |
