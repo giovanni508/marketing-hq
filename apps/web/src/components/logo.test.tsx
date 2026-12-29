@@ -28,4 +28,9 @@ describe('il marchio di HQ Lab', () => {
       expect(existsSync(file(`apps/web/public${icon.src}`))).toBe(true);
     expect(existsSync(file('apps/web/public/favicon.ico'))).toBe(true);
   });
+
+  it("l'anteprima dei link conosce l'indirizzo vero anche quando costruisce Vercel (con Turborepo)", () => {
+    const turbo = JSON.parse(readFileSync(file('turbo.json'), 'utf8'));
+    expect(turbo.tasks.build.env).toContain('HQ_APP_URL');
+  });
 });

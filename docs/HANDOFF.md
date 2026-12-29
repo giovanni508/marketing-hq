@@ -469,7 +469,7 @@ I comandi partono dalla cartella di lavoro (`.claude/worktrees/integra`), in Git
 
 **Uscita**
 1. Controlli verdi, HANDOFF aggiornato, nessun segreto nelle righe nuove (§2).
-2. Costruzione come Vercel in una copia pulita del progetto: `CI=1 pnpm install --frozen-lockfile`, poi `pnpm run build` in `apps/web` con `HQ_MODE=supabase` e valori finti per le altre variabili (§4).
+2. Costruzione come Vercel in una copia pulita del progetto: `CI=1 pnpm install --frozen-lockfile`, poi dalla radice `npx turbo run build --filter=@hq/web --force` con `HQ_MODE=supabase` e valori finti per le altre variabili (§4). Si passa da Turborepo perché lo fa Vercel: una variabile letta mentre si costruisce va dichiarata in `turbo.json`, altrimenti lì non arriva.
 3. `git push origin HEAD:refs/heads/main HEAD:refs/heads/review/produzione`, poi albero principale e PC con `--ff-only`.
 4. Vercel: 2-6 minuti, a volte 20; stato del commit, voce «Vercel – web» (§3). GitHub senza accesso concede 60 letture l'ora: chiedi al massimo una volta al minuto. Se lo stato non si legge, cerca un testo nuovo nei file `.js` che `/login` carica dal sito.
 5. Se è cambiata la light: `node scripts/pubblica-hq-light.ts`, poi si prova da un clone nuovo.
