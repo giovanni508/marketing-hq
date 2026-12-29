@@ -4,7 +4,7 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 
 ## 0. Da dove si riparte (29 dicembre 2026)
 
-- **Online:** tutto fino alla decisione 585 (undicesima uscita). La **586 è su GitHub, ma alle 16:12 Vercel stava ancora costruendo** da un quarto d'ora: guarda l'esito nell'ultima riga del diario (§9) e, se manca, con il comando del §3. `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
+- **Online:** tutto fino alla decisione 586 (dodicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
 - **In lavorazione: il marchio di HQ Lab.** I tre concept sono pronti e si aspetta la scelta di Giovanni (§7, primo punto): prima della scelta non si tocca il logo nell'app.
 - **Finito sul piano editoriale:** la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
@@ -436,6 +436,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 15:56 | **Il piano lo scrive sempre Sole (586)**, richiesta di Giovanni: chiesto a un altro agente, HQ propone Sole; il mese scritto a parole vale; senza cliente non parte; un lavoro rifiutato in partenza dice perché. Prove: core 1141, db 901, agents 353, runtime 414, web 1466, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15; `hq-tray` rossa nel giro completo per il PC carico, da sola 17 su 17. Costruzione come Vercel riuscita. Sul server di prova: «@Pia preparami il piano editoriale di marzo», parte Sole e il piano di marzo 2027 arriva in Approvazioni. Light provata con Claude vero in tre casi. |
 | 2026-12-29 15:56 | **Marchio di HQ Lab**, richiesta di Giovanni con la skill logo-design: tre concept pronti e provati, si aspetta la sua scelta (§7, primo punto). Nell'app non è cambiato niente. |
 | 2026-12-29 16:12 | **Dodicesima uscita su GitHub, Vercel in attesa**: `main` e `review/produzione` a `02d2d7c`; alle 16:11 tutti e tre i progetti Vercel erano ancora «deploying» dalle 15:56 (di solito 3-4 minuti), senza guasti segnalati da Vercel. L'app online risponde bene con la versione di prima. Light pubblicata su hq-Light (`e95d60a`), identica nel clone nuovo. Codice del PC aggiornato. Se il server di prova risponde 503 «già aperto dal processo …», il blocco può essere un avanzo: controlla che quel processo sia davvero il server, poi togli `workspace/pglite.lock`. |
+| 2026-12-29 16:21 | **Dodicesima uscita online**: i testi della 586 sono nei file serviti dal sito (alle 16:11 non c'erano ancora); pagine senza accesso controllate da computer e da telefono senza errori. Esito letto dal sito e non da GitHub, che aveva finito le letture anonime. **Non provato:** online con un accesso vero, e un piano vero scritto da Sole. |
 
 ## 10. Ricette di ogni giorno
 
@@ -466,7 +467,7 @@ I comandi partono dalla cartella di lavoro (`.claude/worktrees/integra`), in Git
 1. Controlli verdi, HANDOFF aggiornato, nessun segreto nelle righe nuove (§2).
 2. Costruzione come Vercel in una copia pulita del progetto: `CI=1 pnpm install --frozen-lockfile`, poi `pnpm run build` in `apps/web` con `HQ_MODE=supabase` e valori finti per le altre variabili (§4).
 3. `git push origin HEAD:refs/heads/main HEAD:refs/heads/review/produzione`, poi albero principale e PC con `--ff-only`.
-4. Vercel: 2-6 minuti; stato del commit, voce «Vercel – web» (§3).
+4. Vercel: 2-6 minuti, a volte 20; stato del commit, voce «Vercel – web» (§3). GitHub senza accesso concede 60 letture l'ora: chiedi al massimo una volta al minuto. Se lo stato non si legge, cerca un testo nuovo nei file `.js` che `/login` carica dal sito.
 5. Se è cambiata la light: `node scripts/pubblica-hq-light.ts`, poi si prova da un clone nuovo.
 6. `node scripts/lavoro/online.mjs <cartella>`; riga nel diario; messaggio breve a Giovanni con cosa è provato e cosa no.
 
