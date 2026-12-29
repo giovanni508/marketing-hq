@@ -6,6 +6,7 @@ Le misure usate anche dalla pagina stanno in `MISURE` e finiscono in out/porte/m
 import json
 import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -281,6 +282,61 @@ def fessura(dx, r):
     ]
 
 
+def lettere():
+    """Le lettere di docs/marchio/svg/scritta.svg come poligoni (pieno, fori), alte 0,66 e centrate su ogni anta."""
+    svg = open(os.path.join(HERE, "..", "..", "..", "docs", "marchio", "svg", "scritta.svg"), encoding="utf-8").read()
+    d = re.search(r' d="(M[^"]+)"', svg).group(1)
+    anelli = []
+    x = y = 0.0
+    for c, resto in re.findall(r"([MHVAZ])([^MHVAZ]*)", d):
+        n = [float(v) for v in resto.split()]
+        if c == "M":
+            x, y = n
+            anelli.append([(x, y)])
+        elif c == "H":
+            x = n[0]
+            anelli[-1].append((x, y))
+        elif c == "V":
+            y = n[0]
+            anelli[-1].append((x, y))
+        elif c == "A":  # archi di cerchio fino a mezzo giro
+            r, orario, x1, y1 = n[0], n[4], n[5], n[6]
+            mx, my, dx, dy = (x + x1) / 2, (y + y1) / 2, x1 - x, y1 - y
+            k = math.hypot(dx, dy)
+            h = math.sqrt(max(0.0, r * r - k * k / 4)) * (1 if orario else -1)
+            cx, cy = mx - dy / k * h, my + dx / k * h
+            da, a = math.atan2(y - cy, x - cx), math.atan2(y1 - cy, x1 - cx)
+            if orario and a < da:
+                a += math.tau
+            if not orario and a > da:
+                a -= math.tau
+            for i in range(1, 25):
+                g = da + (a - da) * i / 24
+                anelli[-1].append((cx + r * math.cos(g), cy + r * math.sin(g)))
+            x, y = x1, y1
+    area = lambda q: sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:] + q[:1]))
+    pezzi = []
+    for q in anelli:  # i fori girano al contrario e vengono dopo la loro lettera
+        if area(q) > 0:
+            pezzi.append((q, []))
+        else:
+            pezzi[-1][1].append(q)
+    larga = lambda q: sum(p[0] for p in q) / len(q)
+    meta = 300  # lo spazio tra «HQ» e «Lab»
+    k = 0.66 / 132
+    out = {}
+    for lato in (-1, 1):
+        mie = [p for p in pezzi if (larga(p[0]) > meta) == (lato > 0)]
+        xs = [p[0] for q, _ in mie for p in q]
+        cx = (min(xs) + max(xs)) / 2
+        su = lambda q: [((p[0] - cx) * k, (66 - p[1]) * k) for p in q]
+        out[lato] = [(su(q), [su(f) for f in fori]) for q, fori in mie]
+    return out
+
+
+LETTERE = lettere()
+
+
 def anta(lato):
     g = "anta_sx" if lato < 0 else "anta_dx"
     s = lato  # -1 a sinistra, 1 a destra
@@ -331,22 +387,24 @@ def anta(lato):
                 for q in range(4):
                     an = math.pi / 4 + q * math.pi / 2
                     bullone(g, cx + 0.27 * math.cos(an), 0.27 * math.sin(an), 0.32, 0.06, ACCIAIO, esa=True)
-    # il nome sulla porta, verniciato a mascherina
-    t = bpy.data.curves.new("nome", "FONT")
-    t.body = "HQ" if lato < 0 else "LAB"
-    t.align_x = "CENTER"
-    t.align_y = "CENTER"
-    t.size = 1.36 if lato < 0 else 1.12
-    t.extrude = 0.002
-    t.space_character = 1.06
-    f = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "bahnschrift.ttf")
-    if os.path.exists(f):
-        t.font = bpy.data.fonts.load(f)
-    t.materials.append(SCRITTA)
-    ob = bpy.data.objects.new("nome", t)
-    ob.rotation_euler = (math.pi / 2, 0, 0)
-    ob.location = (s * 4.38, -0.106, 0)
-    aggiungi(g, ob)
+    # il nome sulla porta, verniciato a mascherina con le lettere del marchio: «HQ» a sinistra, «Lab» a destra
+    for i, (pieno, fori) in enumerate(LETTERE[lato]):
+        cu = bpy.data.curves.new("nome", "CURVE")
+        cu.dimensions = "2D"
+        cu.fill_mode = "BOTH"
+        cu.extrude = 0.002
+        for anello in (pieno, *fori):
+            sp = cu.splines.new("POLY")
+            sp.points.add(len(anello) - 1)
+            for q, (x, z) in zip(sp.points, anello):
+                q.co = (x, z, 0, 1)
+            sp.use_cyclic_u = True
+        cu.materials.append(SCRITTA)
+        ob = bpy.data.objects.new("nome", cu)
+        ob.rotation_euler = (math.pi / 2, 0, 0)
+        # ogni pezzo un filo più avanti: la gamba della Q sta sopra all'anello, non nello stesso piano
+        ob.location = (s * 4.38, -0.106 - i * 0.003, 0)
+        aggiungi(g, ob)
     # casse e bocchette dei catenacci
     for z, da in CATENACCI:
         mia = da == lato

@@ -7,9 +7,12 @@ import { SwRegister } from '@/components/sw-register';
 import { ToastProvider } from '@/components/toast';
 import { DataProvider } from '@/data/provider';
 import { AppProvider } from '@/lib/app-context';
+import { appUrlFromEnv } from '../../server/app-url.ts';
 import './globals.css';
 
 export const metadata: Metadata = {
+  // serve all'anteprima dei link (opengraph-image.png), che vuole un indirizzo completo
+  metadataBase: URL.canParse(appUrlFromEnv(process.env)) ? new URL(appUrlFromEnv(process.env)) : undefined,
   title: { default: 'HQ Lab · La Caverna', template: '%s · HQ Lab' },
   description: 'Il centro di comando in cui il tuo team di agenti lavora sui clienti.',
   applicationName: 'HQ Lab',

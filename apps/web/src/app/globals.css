@@ -216,6 +216,17 @@
  * passaggio finito non deve restare nessuna trasformazione (cambierebbe il riferimento degli elementi fissi e adesivi).
  * L'uscita della lastra di prima è in components/shell/passing.tsx.
  */
+@keyframes luce-accesa {
+  from {
+    fill: var(--color-surface-2);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* il marchio nelle pagine d'ingresso: la luce si accende una volta sola */
+  .marchio-luce {
+    animation: luce-accesa 700ms 350ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  }
+}
 @keyframes lastra-entra {
   from {
     transform: translate3d(0, 34px, 0) scale(0.985);

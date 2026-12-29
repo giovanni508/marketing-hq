@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/marchio/svg/orizzontale-notte.svg">
+  <img alt="HQ Lab" src="docs/marchio/svg/orizzontale.svg" height="72">
+</picture>
+
 # HQ Lab
 
 HQ Lab è la "Caverna": un centro di comando in cui un team di agenti AI lavora sui clienti dell'agenzia, impara dai risultati e chiede l'ok a una persona prima di ogni azione reale.

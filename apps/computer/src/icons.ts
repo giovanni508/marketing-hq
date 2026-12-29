@@ -1,14 +1,16 @@
 import { crc32, deflateSync } from 'node:zlib';
 
 /**
- * Icone disegnate dal codice (nessun file binario nel repository): un quadrato arrotondato blu con una "H" bianca e,
- * per la tray, un puntino di stato in basso a destra (grigio: non collegato, giallo: da guardare, verde: tutto bene).
+ * Icone disegnate dal codice (nessun file binario nel repository): il marchio di HQ Lab (docs/marchio) su un quadrato
+ * arrotondato e, per la tray, un puntino di stato in basso a destra (grigio: non collegato, giallo: da guardare, verde:
+ * tutto bene).
  * `renderIcon` restituisce un PNG RGBA; `pngToIco` lo incapsula in un `.ico` (Windows accetta PNG dentro l'ico).
  */
 export type IconStatus = 'off' | 'warn' | 'ok' | null;
 
-const BLUE: [number, number, number] = [30, 58, 138];
-const WHITE: [number, number, number] = [255, 255, 255];
+const ROCK: [number, number, number] = [26, 32, 61];
+const MIST: [number, number, number] = [238, 240, 251];
+const LIGHT: [number, number, number] = [255, 193, 99];
 const DOT: Record<Exclude<IconStatus, null>, [number, number, number]> = {
   off: [148, 163, 184],
   warn: [245, 158, 11],
@@ -22,22 +24,26 @@ function insideRoundedSquare(x: number, y: number, r: number): boolean {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 
-function insideH(x: number, y: number): boolean {
-  // "H": due montanti e una barra, nel riquadro centrale
-  const left = x >= 0.28 && x <= 0.4;
-  const right = x >= 0.6 && x <= 0.72;
-  const bar = x >= 0.28 && x <= 0.72 && y >= 0.45 && y <= 0.55;
-  return y >= 0.25 && y <= 0.75 && (left || right || bar);
+/** Il simbolo, nelle misure di docs/marchio/svg/simbolo-notte.svg (256×256): blocco, tacca in alto, arco e luce. */
+function mark(x: number, y: number, scale: number): 'pietra' | 'luce' | null {
+  const u = ((x - 0.5) / scale) * 256 + 128;
+  const v = ((y - 0.5) / scale) * 256 + 128;
+  if (Math.hypot(u - 128, v - 196) <= 27) return 'luce';
+  if (!insideRoundedSquare((u - 24) / 208, (v - 24) / 208, 40 / 208)) return null;
+  const notch = Math.abs(u - 128) < 29 && v < 97;
+  const arch = v > 180 ? Math.abs(u - 128) < 49.5 : Math.hypot(u - 128, v - 180) < 49.5;
+  return notch || arch ? null : 'pietra';
 }
 
 /** Colore (con alfa) del punto (x,y) in [0,1]². */
-function sample(x: number, y: number, status: IconStatus): [number, number, number, number] {
+function sample(x: number, y: number, status: IconStatus, scale: number): [number, number, number, number] {
   if (status) {
     const d = Math.hypot(x - 0.76, y - 0.76);
     if (d <= 0.24) return d <= 0.18 ? [...DOT[status], 255] : [255, 255, 255, 255];
   }
-  if (!insideRoundedSquare(x, y, 0.2)) return [0, 0, 0, 0];
-  return insideH(x, y) ? [...WHITE, 255] : [...BLUE, 255];
+  if (!insideRoundedSquare(x, y, 0.2266)) return [0, 0, 0, 0];
+  const part = mark(x, y, scale);
+  return [...(part === 'luce' ? LIGHT : part ? MIST : ROCK), 255];
 }
 
 function chunk(type: string, data: Buffer): Buffer {
@@ -52,6 +58,8 @@ function chunk(type: string, data: Buffer): Buffer {
 /** PNG RGBA `size`×`size` (supercampionamento 4×4 per i bordi). */
 export function renderIcon(size: number, status: IconStatus = null): Buffer {
   const SS = 4;
+  // nelle misure piccole il simbolo riempie di più il quadrato
+  const scale = size < 40 ? 0.92 : 0.74;
   const raw = Buffer.alloc((size * 4 + 1) * size);
   for (let py = 0; py < size; py++) {
     const row = py * (size * 4 + 1);
@@ -67,6 +75,7 @@ export function renderIcon(size: number, status: IconStatus = null): Buffer {
             (px + (sx + 0.5) / SS) / size,
             (py + (sy + 0.5) / SS) / size,
             status,
+            scale,
           );
           r += cr * ca;
           g += cg * ca;

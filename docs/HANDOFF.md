@@ -4,8 +4,8 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 
 ## 0. Da dove si riparte (29 dicembre 2026)
 
-- **Online:** tutto fino alla decisione 586 (dodicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
-- **In lavorazione: il marchio di HQ Lab.** I tre concept sono pronti e si aspetta la scelta di Giovanni (§7, primo punto): prima della scelta non si tocca il logo nell'app.
+- **Online:** tutto fino alla decisione 587 (tredicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
+- **Finito il marchio di HQ Lab (587):** scelto da Giovanni e messo nell'app. Originali, immagini e guida d'uso sono in `docs/marchio/`; il resto è in §7, primo punto.
 - **Finito sul piano editoriale:** la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
 - **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
@@ -24,9 +24,10 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-586** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **587** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-587** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **588** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
+| `marchio/README.md` | Il marchio: quale file usare, colori, misure, cosa non fare. Accanto, tutti i disegni |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -195,11 +196,11 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
-**Il marchio di HQ Lab (29/12, in attesa di Giovanni).** Parole sue: «con skil /logo-design:logo-design creaiamo la brand identity della piattaforma brandizziamola correttamente».
-- **A che punto è.** Tre concept in bianco e nero, disegnati e provati (da 16 a 256 px, sfocati, a un colore, su fondo scuro, a specchio): **A «La luce accesa»**, una H scavata nella roccia con la Caverna sotto e una luce dentro (consigliata); **B «Sette giorni»**, sette punti che fanno una H, quello di oggi tondo; **C «Porta e stanza»**, h e q con una gamba in comune.
-- **Dove sono i file.** Solo sul PC, in `.claude/worktrees/integra/workspace/marchio/` (cartella fuori da git): `concept.png`, `colore.png`, gli SVG e gli script che li disegnano.
-- **Cosa manca.** La scelta di Giovanni. Poi il kit (colori, versioni a un colore e in negativo, orizzontale e verticale, misura piccola, icone, tavola di presentazione, guida di una pagina) e l'app: `apps/web/src/components/logo.tsx`, `apps/web/src/app/{icon.svg,manifest.ts}`, `apps/web/public/icons/`. È grafica: non va nella light.
-- **Da sapere.** A 16 px il pallino di A si chiude un po': nel kit serve un disegno apposta per le misure piccole. La scritta è per ora Saira (licenza OFL) quasi di serie. Nessuna ricerca di marchi registrati: va consigliata a Giovanni.
+**Il marchio di HQ Lab (587, ramo `feat/marchio`, 29/12).** Parole di Giovanni: «con skil /logo-design:logo-design creaiamo la brand identity della piattaforma brandizziamola correttamente» e, davanti ai concept, «La prima versione del logo».
+- **Com'è.** Una H scavata nella roccia: la tacca in alto sono le porte, l'arco in basso la Caverna, il cerchio la luce accesa. È la A del primo giro, senza cambiarne la forma. Le lettere «HQ Lab» sono disegnate, non scritte con un carattere.
+- **Dove si vede.** Barra, pagine d'ingresso, scheda del browser, app installata, icona di Windows, programma per computer, porte di ferro, anteprima dei link, README.
+- **Dove si cambia.** Gli originali sono in `docs/marchio/svg/`. Dopo un ritocco: `node scripts/make-icons.mjs` da `apps/web`, poi `apps/web/src/components/logo.tsx` (`logo.test.tsx` diventa rossa se non coincide), `apps/computer/src/icons.ts`, e le porte con `assets/3d/scripts/render_porte.py` e `apps/web/scripts/porte.mjs`.
+- **Da sapere.** È grafica: non va nella light. Chi ha già installato l'app sul telefono può vedere ancora l'icona vecchia: si toglie e si rimette. Mancano la ricerca sui marchi registrati e una prova di stampa dei colori. I concept scartati sono solo sul PC, in `workspace/marchio/`.
 
 **Il piano lo scrive sempre Sole (586, ramo `feat/un-piano-per-cliente`, 29/12).** Parole di Giovanni: «ovviamente i piano deve ssere generato dall'agente giusto».
 - **Com'è.** Se si chiede un piano a un altro agente, in chat o dalla sua pagina, HQ propone Sole e lo dice; «Non è un piano, serve Kai» torna indietro. Il mese scritto a parole («di marzo») vale. Senza cliente il piano non parte.
@@ -306,6 +307,8 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 **Il mese di social su un cliente vero:** serve il computer HQ acceso, Facebook e Instagram collegati nel pianificatore social di GoHighLevel, la Location agganciata al cliente. Da guardare: se la ricerca trova pagina, Instagram e utente; la forma vera delle risposte di `get-account` e `get-post`; il primo post programmato, su un account di prova.
 
 **La ricerca attiva su un cliente vero (582):** serve il computer HQ acceso. Da guardare: se i nomi di funnel, workflow e moduli arrivano dal GoHighLevel vero, se la conferma riempie la scheda, se il cliente senza Location propone l'account giusto.
+
+**Il marchio (587), prima di usarlo in pubblico:** ricerca sui marchi registrati simili (la fa Giovanni o un consulente) e una prova di stampa dei colori.
 
 **Altre prove dal vivo nate in questi giorni:** Officina con una run vera; fonti in una consegna vera; la guardia nuova e l'hook `letture-ghl.mjs` della light dentro Claude Code vero; il piano editoriale del mese; lavori a orario e briefing a testa con il computer acceso; elenco dei materiali riletto da Drive vero, con un foglio Google di più schede; una generazione vera con MuAPI; «Riprova» e la conferma dell'esito; un file di Drive caricato dal browser degli agenti; i suoni del gioco.
 
@@ -437,6 +440,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 15:56 | **Marchio di HQ Lab**, richiesta di Giovanni con la skill logo-design: tre concept pronti e provati, si aspetta la sua scelta (§7, primo punto). Nell'app non è cambiato niente. |
 | 2026-12-29 16:12 | **Dodicesima uscita su GitHub, Vercel in attesa**: `main` e `review/produzione` a `02d2d7c`; alle 16:11 tutti e tre i progetti Vercel erano ancora «deploying» dalle 15:56 (di solito 3-4 minuti), senza guasti segnalati da Vercel. L'app online risponde bene con la versione di prima. Light pubblicata su hq-Light (`e95d60a`), identica nel clone nuovo. Codice del PC aggiornato. Se il server di prova risponde 503 «già aperto dal processo …», il blocco può essere un avanzo: controlla che quel processo sia davvero il server, poi togli `workspace/pglite.lock`. |
 | 2026-12-29 16:21 | **Dodicesima uscita online**: i testi della 586 sono nei file serviti dal sito (alle 16:11 non c'erano ancora); pagine senza accesso controllate da computer e da telefono senza errori. Esito letto dal sito e non da GitHub, che aveva finito le letture anonime. **Non provato:** online con un accesso vero, e un piano vero scritto da Sole. |
+| 2026-12-29 16:47 | **Il marchio di HQ Lab (587)**: Giovanni ha scelto «La prima versione del logo», la A del primo giro. Kit completo in `docs/marchio/` (disegni, PNG, tavola, guida) e marchio nell'app: barra, ingresso, icone, porte di ferro, anteprima dei link. Prove: core 1141, db 901, agents 353, runtime 414, web 1469, connectors 99, drive 62, computer 56, evals 52, memory 48, costs 35, learning 36, taxonomy 24, ui 15; `hq-tray` rossa nel giro completo col PC carico, da sola 17 su 17. Light invariata. |
 
 ## 10. Ricette di ogni giorno
 

@@ -17,7 +17,7 @@ export function AuthShell({ children, wide }: { children: ReactNode; wide?: bool
         }`}
       >
         <div className="flex flex-col justify-between gap-10">
-          <Logo />
+          <Logo accendi />
           <div className={wide ? 'hidden' : 'max-w-xl max-lg:hidden'}>
             <p className="font-display text-[clamp(2.6rem,4.6vw,4.2rem)] leading-[0.98] text-balance text-text">
               La Caverna è accesa.
