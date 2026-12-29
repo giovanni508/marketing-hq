@@ -3,6 +3,7 @@ import {
   Bank,
   Broadcast,
   Buildings,
+  CalendarDots,
   ChatsCircle,
   Coins,
   DeviceMobile,
@@ -18,7 +19,7 @@ import {
   UsersThree,
 } from '@phosphor-icons/react';
 
-/** Le cinque voci di ogni giorno stanno sempre in vista; le altre sono in "Altro", divise per argomento. */
+/** Le voci di ogni giorno stanno sempre in vista; le altre sono in "Altro", divise per argomento. */
 export type NavGroup = 'ogni-giorno' | 'lavoro' | 'collegamenti' | 'persone';
 
 export interface NavItem {
@@ -54,6 +55,15 @@ export const NAV: NavItem[] = [
     icon: Mountains,
     group: 'ogni-giorno',
     hint: 'Tutta la squadra, dal vivo',
+    primary: true,
+  },
+  {
+    // il social è il centro del lavoro: il piano editoriale viene subito dopo la Caverna (decisione 588)
+    href: '/piani',
+    label: 'Piani',
+    icon: CalendarDots,
+    group: 'ogni-giorno',
+    hint: 'Il piano editoriale (PED) di tutti i clienti',
     primary: true,
   },
   {

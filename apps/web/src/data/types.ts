@@ -371,6 +371,16 @@ export interface SocialMonthsView {
   canPrepare: boolean;
 }
 
+/** Un cliente nella pagina «Piani», con tutti i suoi mesi (decisione 588). */
+export interface ClientSocialPlans {
+  client: { id: Id; slug: string; name: string };
+  social: SocialMonthsView;
+  /** Slug degli agenti accesi per questo cliente. */
+  agentsOn: string[];
+  /** Chi guarda può accendere e spegnere gli agenti di questo cliente. */
+  canTurnOn: boolean;
+}
+
 /** Un piano mostrato al cliente: qualcuno deve dire a HQ cosa ha risposto. */
 export interface SocialReply {
   planId: Id;

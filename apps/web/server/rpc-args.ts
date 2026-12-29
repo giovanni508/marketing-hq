@@ -171,6 +171,7 @@ export const RPC_ARGS = {
   confirmClientResearch: z.tuple([Id, Id, ClientResearchReview]),
   // il social del mese (decisioni 564 e 566)
   getSocialMonths: z.tuple([Id, Id]),
+  listSocialPlans: z.tuple([Id]),
   recordClientDecision: z.tuple([
     Id,
     Id,

@@ -43,6 +43,7 @@ import type {
   ClaudeLoginView,
   ClientDetail,
   ClientHistoryPanel,
+  ClientSocialPlans,
   ClientStylePanel,
   ClientSummary,
   ConfirmResearchResult,
@@ -290,6 +291,8 @@ export interface DataSource {
   // Il social del mese (decisioni 564 e 566)
   /** Un mese per piano, dal più vecchio ancora utile: a che punto è ogni uscita e cosa tocca fare. */
   getSocialMonths(workspaceId: Id, clientId: Id): Promise<SocialMonthsView>;
+  /** Lo stesso per tutti i clienti insieme, per la pagina «Piani» (decisione 588). Senza quelli archiviati. */
+  listSocialPlans(workspaceId: Id): Promise<ClientSocialPlans[]>;
   /** Il cliente ha detto sì al piano, o vuole modifiche: Capo o Manager che lo segue. */
   recordClientDecision(workspaceId: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult>;
   /** Sole scrive il piano di un mese (`AAAA-MM`) che non ce l'ha ancora. */

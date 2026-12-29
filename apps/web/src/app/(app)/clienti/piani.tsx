@@ -4,16 +4,15 @@ import { Button } from '@hq/ui';
 import { useState } from 'react';
 import { useToast } from '@/components/toast';
 import { useDataSource } from '@/data/provider';
-import type { ClientSummary } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { plansToStart, startedText, startNotice } from '@/lib/piano-clienti';
+import { type PlanOwner, plansToStart, startedText, startNotice } from '@/lib/piano-clienti';
 
 /** I clienti a cui il piano non arriva da solo (decisione 585): si dice perché, e un pulsante li mette in coda tutti. */
 export function PlansNotice({
   list,
   refresh,
 }: {
-  list: readonly ClientSummary[];
+  list: readonly PlanOwner[];
   refresh: () => Promise<boolean>;
 }) {
   const ds = useDataSource();

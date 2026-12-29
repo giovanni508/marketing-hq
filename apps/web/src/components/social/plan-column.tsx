@@ -34,7 +34,7 @@ import { localParts, monthLine, monthName, stateText, TONE_COLOR, turnOnLabel } 
 import { TodoRow } from './month-view';
 import type { ClientSocial } from './use-social';
 
-const FORMAT_ICON: Record<SocialMonthItem['format'], Icon> = {
+export const FORMAT_ICON: Record<SocialMonthItem['format'], Icon> = {
   post: Picture,
   carousel: Images,
   reel: FilmStrip,
@@ -43,7 +43,7 @@ const FORMAT_ICON: Record<SocialMonthItem['format'], Icon> = {
 const CHANNEL_ICON = { facebook: FacebookLogo, instagram: InstagramLogo } as const;
 /** Sul telefono, dove sotto c'è il resto della scheda, si comincia da poche uscite. */
 const FIRST = 4;
-const WEEKDAYS = [
+export const WEEKDAYS = [
   ['lunedì', 'lun'],
   ['martedì', 'mar'],
   ['mercoledì', 'mer'],
@@ -53,7 +53,7 @@ const WEEKDAYS = [
   ['domenica', 'dom'],
 ] as const;
 
-const tint = (color: string | undefined, pct: number) =>
+export const tint = (color: string | undefined, pct: number) =>
   `color-mix(in oklab, ${color ?? 'var(--color-off)'} ${pct}%, transparent)`;
 
 function Day({ d, on, onPick }: { d: PlanDay; on: boolean; onPick: () => void }) {
@@ -99,7 +99,7 @@ function Day({ d, on, onPick }: { d: PlanDay; on: boolean; onPick: () => void })
           const Glyph = FORMAT_ICON[e.item.format];
           return (
             <Glyph
-              key={e.item.ref + e.month.period}
+              key={e.key}
               size={13}
               // il cerchio tratteggiato di una storia, pieno, diventa una macchia
               weight={e.item.format === 'story' ? 'bold' : 'fill'}
@@ -157,7 +157,18 @@ export function PlanCalendar({
 const weekday = new Intl.DateTimeFormat('it-IT', { weekday: 'short', timeZone: 'UTC' });
 
 /** Un'uscita in anteprima: quando, cosa, dove e a che punto è. Toccandola si apre il post intero. */
-export function PlanCard({ e, onOpen, className }: { e: PlanEntry; onOpen: () => void; className?: string }) {
+export function PlanCard({
+  e,
+  onOpen,
+  who,
+  className,
+}: {
+  e: PlanEntry;
+  onOpen: () => void;
+  /** Di chi è, dove si vedono più clienti insieme. */
+  who?: string;
+  className?: string;
+}) {
   const { item } = e;
   const s = stateText(item.state);
   const Glyph = FORMAT_ICON[item.format];
@@ -177,6 +188,7 @@ export function PlanCard({ e, onOpen, className }: { e: PlanEntry; onOpen: () =>
           <span className="num block text-xs leading-tight text-text-dim">{e.time}</span>
         </span>
         <span className="min-w-0 flex-1">
+          {who ? <span className="mb-0.5 block truncate text-xs text-text-dim">{who}</span> : null}
           <span className="line-clamp-2 text-sm font-semibold leading-snug text-text">{item.theme}</span>
           {words ? (
             <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-text-dim">{words}</span>
@@ -213,7 +225,7 @@ function Outings({ entries, today, s }: { entries: PlanEntry[]; today: string; s
   const { next, past } = splitByTime(entries, today);
   const card = (e: PlanEntry, className?: string) => (
     <PlanCard
-      key={`${e.month.period}:${e.item.ref}`}
+      key={e.key}
       e={e}
       onOpen={() => s.openItem(e.month, e.item)}
       {...(className ? { className } : {})}
@@ -247,13 +259,13 @@ function Outings({ entries, today, s }: { entries: PlanEntry[]; today: string; s
 }
 
 /** Un mese senza uscite: si dice perché, e se si può si comincia da qui. */
-function Empty({
+export function EmptyMonth({
   s,
   month,
   manage,
   onTab,
 }: {
-  s: ClientSocial;
+  s: Omit<ClientSocial, 'q'>;
   month: SocialMonth | null;
   manage: boolean;
   onTab: (tab: string) => void;
@@ -464,7 +476,7 @@ export function PlanColumn({
                 s={s}
               />
             ) : (
-              <Empty s={s} month={month} manage={manage} onTab={onTab} />
+              <EmptyMonth s={s} month={month} manage={manage} onTab={onTab} />
             )}
             {months.length > 0 && !manage ? (
               <div className="border-t border-line p-3">

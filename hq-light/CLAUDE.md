@@ -110,8 +110,12 @@ Valgono anche nella sessione separata di Zeno.
   la bozza del piano del mese in corso, o del prossimo se di questo non resta niente, e le bozze dei post; per ciò che è
   già partito vale `registro/post-social.md`. Mostra una tabella in ordine di data: giorno e ora, formato e canali, di cosa
   parla con le prime parole del testo, a che punto è (nel piano, in preparazione, da approvare, programmato, uscito, non
-  uscito). Chiudi con una riga sola: la prossima cosa che tocca al Capo. «Piano» senza cliente: per ogni cliente le uscite
-  dei prossimi 7 giorni. Se un cliente non ha un piano dillo, e segui "Un piano per ogni cliente". Non inventare date.
+  uscito). Chiudi con una riga sola: la prossima cosa che tocca al Capo. Se un cliente non ha un piano dillo, e segui
+  "Un piano per ogni cliente". Non inventare date.
+- **«piani»** (o «PED», «piano» senza cliente, «calendario di tutti»): il mese di tutti i clienti insieme. Prima una riga
+  per cliente: quante uscite ha nel mese e cosa aspetta il Capo; in alto chi aspetta lui, in fondo chi non ha un piano e
+  perché. Poi una tabella sola con le uscite di tutti in ordine di data: giorno e ora, cliente, formato e canali, di cosa
+  parla, a che punto è. Oltre le 30 righe mostra le prossime 30 e di' quante ne restano.
 - **«cronologia»** (o «cosa avete fatto?», «cosa è successo ieri?»): leggi i file `registro/AAAA-MM-GG.md` degli ultimi 7
   giorni e racconta le cose fatte, dal giorno più recente. Una riga per cosa, con l'ora, chi e per quale cliente, in
   parole semplici e con il file o la bozza quando c'è. Al massimo 15 righe, poi di' quante ne restano e chiedi se vuole

@@ -114,6 +114,7 @@ import {
   saveResearchMemory,
   scheduleOf,
   smsSendAt,
+  socialAccountsFrom,
   socialAccountsOf,
   socialMediaFromFile,
   socialMonth,
@@ -139,6 +140,7 @@ import {
   createClientProfileRepository,
   createPlanRunRepository,
   createPlanStepsReader,
+  createSocialCalendarReader,
   createStyleRepository,
   f,
   type Gateway,
@@ -154,6 +156,7 @@ import type {
   ChatReplyStateView,
   ClaudeCodeOverview,
   ClaudeCodeSessionView,
+  ClientSocialPlans,
   ConfirmResearchResult,
   ConnectionsMatrix,
   CreateClientResult,
@@ -2128,14 +2131,56 @@ export class BackendService {
   async getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
     const c = await this.ctx(ws);
     await this.clientOf(ws, clientId);
-    const [{ months, accounts }, plans, devices] = await Promise.all([
-      this.socialMonths(ws, c, clientId),
+    const [by, plans, devices] = await Promise.all([
+      this.socialMonthsBy(ws, c, [clientId]),
       this.clientPlans(ws, clientId),
       this.devices(ws),
     ]);
+    return this.socialView(c, clientId, by, plans, devices);
+  }
+
+  /** I piani editoriali di tutti i clienti insieme, per la pagina «Piani» (decisione 588). */
+  async listSocialPlans(ws: Id): Promise<ClientSocialPlans[]> {
+    const c = await this.ctx(ws);
+    const clients = (await this.store.clients.list(ws)).filter((x) => x.status !== 'archived');
+    const [by, plans, devices, toggles] = await Promise.all([
+      this.socialMonthsBy(
+        ws,
+        c,
+        clients.map((x) => x.id),
+      ),
+      this.clientPlans(ws),
+      this.devices(ws),
+      this.gw.select('client_agents', {
+        columns: ['client_id', 'agent_slug'],
+        where: [
+          f.eq('workspace_id', ws),
+          f.eq('enabled', true),
+          f.in(
+            'agent_slug',
+            [PLAN_AUTOMATION, REEL_AUTOMATION].map((a) => a.split('.')[0]),
+          ),
+        ],
+      }),
+    ]);
+    return clients.map((client) => ({
+      client: { id: client.id, slug: client.slug, name: client.name },
+      social: this.socialView(c, client.id, by, plans, devices),
+      agentsOn: toggles.filter((t) => t.client_id === client.id).map((t) => String(t.agent_slug)),
+      canTurnOn: this.canLead(c, client.id),
+    }));
+  }
+
+  private socialView(
+    c: Ctx,
+    clientId: Id,
+    by: Map<Id, { months: SocialMonth[]; accounts: ClientAccount[] }>,
+    plans: Map<Id, ClientPlan>,
+    devices: Device[],
+  ): SocialMonthsView {
     return {
-      months,
-      accounts,
+      months: by.get(clientId)?.months ?? [],
+      accounts: by.get(clientId)?.accounts ?? [],
       next: plans.get(clientId) ?? null,
       computerOn: devices.some((d) => this.isOnline(d)),
       canLead: this.canLead(c, clientId),
@@ -2144,80 +2189,89 @@ export class BackendService {
     };
   }
 
-  private async socialMonths(ws: Id, c: Ctx, clientId: Id) {
-    const [plans, drafts, extra, accounts, linked, jobs, settings] = await Promise.all([
-      this.store.socialReader.listPlans(clientId),
-      this.store.drafts.list(ws, { clientId }),
-      this.draftExtra(ws),
-      this.store.clientExtras.listAccounts(clientId),
-      socialAccountsOf(this.store, clientId),
-      this.gw.select('job_queue', {
-        columns: ['automation_id', 'status', 'payload'],
-        where: [
-          f.eq('workspace_id', ws),
-          f.eq('client_id', clientId),
-          f.in('status', ['queued', 'claimed', 'running']),
-        ],
+  private async socialMonths(ws: Id, c: Ctx, clientId: Id): Promise<{ months: SocialMonth[] }> {
+    return (await this.socialMonthsBy(ws, c, [clientId])).get(clientId) ?? { months: [] };
+  }
+
+  /**
+   * I mesi di uno o più clienti. Piani, account, lavori in coda, versioni e post si leggono una volta per tutti; le
+   * bozze solo per chi ha davvero un piano.
+   */
+  private async socialMonthsBy(ws: Id, c: Ctx, clientIds: readonly Id[]) {
+    const only = clientIds.length === 1 ? clientIds[0] : undefined;
+    const calendar = createSocialCalendarReader(this.gw);
+    const [rows, proposals, extra, settings] = await Promise.all([
+      calendar.rows({ workspaceId: ws, ...(only ? { clientId: only } : {}) }),
+      this.store.drafts.list(ws, {
+        actionId: EDITORIAL_PLAN_ACTION,
+        status: ['pending'],
+        ...(only ? { clientId: only } : {}),
       }),
+      this.draftExtra(ws),
       this.store.workspaces.getSettings(ws),
     ]);
     const now = new Date();
-    // il piano si scrive per un mese preciso: gli altri mesi non sono «al lavoro»
-    const writing = new Set<string>();
-    const taken = new Set<string>();
-    const working = new Set<string>();
-    for (const j of jobs) {
-      if (typeof j.automation_id !== 'string') continue;
-      if (j.automation_id !== PLAN_AUTOMATION) working.add(j.automation_id);
-      else {
-        const { mese, socialPlanId } =
-          (j.payload as { options?: Record<string, unknown> } | null)?.options ?? {};
-        const period =
-          typeof mese === 'string'
-            ? mese
-            : (plans.find((x) => x.id === socialPlanId)?.period ??
-              defaultSocialPeriod(now, settings.timezone));
-        writing.add(period);
-        if (j.status !== 'queued') taken.add(period);
-      }
-    }
-    // un mese può avere una proposta da approvare e nessun piano ancora salvato
-    const proposed = drafts.flatMap((d) => {
-      const month = (d.payload as { mese?: unknown } | null)?.mese;
-      return d.actionId === EDITORIAL_PLAN_ACTION && d.status === 'pending' && typeof month === 'string'
-        ? [month]
-        : [];
-    });
     const last = romeMonth(new Date(now.getTime() - 45 * 86_400_000));
-    const periods = [...new Set([...plans.map((p) => p.period), ...proposed, ...writing])]
-      .filter((p) => /^\d{4}-\d{2}$/.test(p) && p >= last)
-      .sort();
-    const months: SocialMonth[] = [];
-    for (const period of periods) {
-      const plan = plans.find((p) => p.period === period) ?? null;
-      const [version, posts] = plan
-        ? await Promise.all([
-            this.store.socialReader.latestVersion(plan.id),
-            this.store.social.listPosts(plan.id),
-          ])
-        : [null, []];
-      months.push(
-        socialMonth({
-          plan,
-          period,
-          items: version?.items ?? [],
-          drafts,
-          posts,
-          accounts: linked,
-          progress: (d) => this.draftView(d, c, extra).execution ?? null,
-          working: writing.has(period) ? new Set([...working, PLAN_AUTOMATION]) : working,
-          planQueued: !taken.has(period),
-          now,
-          timeZone: settings.timezone,
-        }),
-      );
-    }
-    return { months, accounts: accounts.filter(isSocialAccount), hasLocation: linked.location !== null };
+    const asked = clientIds.map((clientId) => {
+      const plans = rows.plans.filter((p) => p.clientId === clientId);
+      const accounts = rows.accounts.filter((a) => a.clientId === clientId);
+      const linked = socialAccountsFrom(accounts);
+      // il piano si scrive per un mese preciso: gli altri mesi non sono «al lavoro»
+      const writing = new Set<string>();
+      const taken = new Set<string>();
+      const working = new Set<string>();
+      for (const j of rows.jobs.filter((x) => x.clientId === clientId)) {
+        if (j.automationId !== PLAN_AUTOMATION) working.add(j.automationId);
+        else {
+          const { mese, socialPlanId } = j.options;
+          const period =
+            typeof mese === 'string'
+              ? mese
+              : (plans.find((x) => x.id === socialPlanId)?.period ??
+                defaultSocialPeriod(now, settings.timezone));
+          writing.add(period);
+          if (!j.queued) taken.add(period);
+        }
+      }
+      // un mese può avere una proposta da approvare e nessun piano ancora salvato
+      const proposed = proposals.flatMap((d) => {
+        const month = (d.payload as { mese?: unknown } | null)?.mese;
+        return d.clientId === clientId && typeof month === 'string' ? [month] : [];
+      });
+      const periods = [...new Set([...plans.map((p) => p.period), ...proposed, ...writing])]
+        .filter((p) => /^\d{4}-\d{2}$/.test(p) && p >= last)
+        .sort()
+        .map((period) => ({ period, plan: plans.find((p) => p.period === period) ?? null }));
+      return { clientId, accounts, linked, writing, taken, working, periods };
+    });
+    const [{ versions, posts }, drafts] = await Promise.all([
+      calendar.content(asked.flatMap((a) => a.periods.flatMap(({ plan }) => (plan ? [plan.id] : [])))),
+      Promise.all(
+        asked.map((a) =>
+          a.periods.length > 0 ? this.store.drafts.list(ws, { clientId: a.clientId }) : ([] as Draft[]),
+        ),
+      ),
+    ]);
+    return new Map(
+      asked.map((a, i) => {
+        const months = a.periods.map(({ period, plan }) =>
+          socialMonth({
+            plan,
+            period,
+            items: (plan && versions.get(plan.id)?.items) ?? [],
+            drafts: drafts[i] ?? [],
+            posts: plan ? posts.filter((p) => p.planId === plan.id) : [],
+            accounts: a.linked,
+            progress: (d) => this.draftView(d, c, extra).execution ?? null,
+            working: a.writing.has(period) ? new Set([...a.working, PLAN_AUTOMATION]) : a.working,
+            planQueued: !a.taken.has(period),
+            now,
+            timeZone: settings.timezone,
+          }),
+        );
+        return [a.clientId, { months, accounts: a.accounts.filter(isSocialAccount) }] as const;
+      }),
+    );
   }
 
   /** Il piano su cui si lavora dalla scheda «Social», del workspace giusto. */

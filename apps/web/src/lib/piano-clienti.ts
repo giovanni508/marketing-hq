@@ -3,7 +3,6 @@
  * e la colonna del piano quando il mese è ancora vuoto. Logica senza React.
  */
 import type { ClientPlan } from '@hq/core/browser';
-import type { ClientSummary } from '../data/types.ts';
 import { monthName, type Tone } from './social-mese.ts';
 
 /** «gennaio»: accanto al mese in corso o al prossimo l'anno non serve. */
@@ -52,14 +51,19 @@ export function planLine(p: ClientPlan, mine: boolean): { month: string; text: s
   };
 }
 
+/** Un cliente e il suo piano: la riga dell'elenco dei clienti, o quella della pagina «Piani». */
+export interface PlanOwner {
+  client: { id: string; name: string };
+  plan: ClientPlan | null;
+  canStartPlan: boolean;
+}
+
 /** I clienti il cui piano non parte da solo, e che chi guarda può far partire. Chi non si conosce resta fuori. */
-export const plansToStart = (list: readonly ClientSummary[]): ClientSummary[] =>
+export const plansToStart = (list: readonly PlanOwner[]): PlanOwner[] =>
   list.filter((c) => c.canStartPlan && (c.plan?.state === 'agent_off' || c.plan?.state === 'by_hand'));
 
 /** L'avviso sopra l'elenco: quanti sono, perché, e cosa dice il pulsante. */
-export function startNotice(
-  list: readonly ClientSummary[],
-): { text: string; why: string; label: string } | null {
+export function startNotice(list: readonly PlanOwner[]): { text: string; why: string; label: string } | null {
   const [first] = list;
   if (!first?.plan) return null;
   const off = list.filter((c) => c.plan?.state === 'agent_off').length;

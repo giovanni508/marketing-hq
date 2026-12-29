@@ -374,9 +374,15 @@ export function ItemDetail({
 
 export function ItemSheet({
   item,
+  who,
   onClose,
   ...rest
-}: Omit<Parameters<typeof ItemDetail>[0], 'item'> & { item: SocialMonthItem | null; onClose: () => void }) {
+}: Omit<Parameters<typeof ItemDetail>[0], 'item'> & {
+  item: SocialMonthItem | null;
+  /** Di chi è, dove si vedono più clienti insieme. */
+  who?: string | undefined;
+  onClose: () => void;
+}) {
   // mentre il foglio si chiude il contenuto resta quello di prima, senza un lampo vuoto
   const [last, setLast] = useState(item);
   if (item && item !== last) setLast(item);
@@ -388,6 +394,7 @@ export function ItemSheet({
         if (!o) onClose();
       }}
       title={shown?.theme ?? 'Uscita'}
+      {...(who ? { description: who } : {})}
     >
       {/* dopo una modifica il modulo riparte dai valori nuovi */}
       {shown ? <ItemDetail key={`${shown.ref}:${shown.at}:${shown.state}`} item={shown} {...rest} /> : null}

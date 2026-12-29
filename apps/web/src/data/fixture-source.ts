@@ -190,6 +190,7 @@ import {
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
+  type ClientSocialPlans,
   type ClientStylePanel,
   type ClientSummary,
   type ConfirmResearchResult,
@@ -3037,6 +3038,19 @@ export class FixtureDataSource implements DataSource {
       canPublish: this.roleIn(ws) === 'capo',
       canPrepare: this.canManage(ws, clientId),
     };
+  }
+  async listSocialPlans(wsId: Id): Promise<ClientSocialPlans[]> {
+    const ws = this.ws(wsId);
+    return Promise.all(
+      ws.clients
+        .filter((c) => c.status !== 'archived')
+        .map(async ({ id, slug, name }) => ({
+          client: { id, slug, name },
+          social: await this.getSocialMonths(wsId, id),
+          agentsOn: ws.toggles.filter((t) => t.clientId === id && t.enabled).map((t) => t.agentSlug),
+          canTurnOn: this.canManage(ws, id),
+        })),
+    );
   }
   async recordClientDecision(): Promise<SocialStepResult> {
     throw new DataError('blocked', DEMO_SOCIAL_STOP);

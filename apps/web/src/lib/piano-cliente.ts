@@ -13,6 +13,8 @@ import type { SocialMonthsView } from '../data/types.ts';
 import { localParts, openMonth, stateText, type Todo, type Tone, todosOf } from './social-mese.ts';
 
 export interface PlanEntry {
+  /** Unica tra i mesi: due piani possono chiamare le uscite allo stesso modo. */
+  key: string;
   item: SocialMonthItem;
   /** Il piano da cui viene. */
   month: SocialMonth;
@@ -21,19 +23,26 @@ export interface PlanEntry {
   time: string;
 }
 
-export interface PlanDay {
+export interface PlanDay<E extends PlanEntry = PlanEntry> {
   day: string;
   n: number;
   today: boolean;
   past: boolean;
-  entries: PlanEntry[];
+  entries: E[];
 }
 
 /** Tutte le uscite, in ordine di data. Quelle di un mese annullato non escono: non si mostrano. */
 export function entriesOf(months: readonly SocialMonth[]): PlanEntry[] {
   return months
     .filter((m) => m.step !== 'cancelled')
-    .flatMap((month) => month.items.map((item) => ({ item, month, ...localParts(item.at) })))
+    .flatMap((month) =>
+      month.items.map((item) => ({
+        key: `${month.period}:${item.ref}`,
+        item,
+        month,
+        ...localParts(item.at),
+      })),
+    )
     .sort((a, b) => a.item.at.localeCompare(b.item.at));
 }
 
@@ -45,11 +54,15 @@ export function shiftPeriod(period: string, by: number): string {
 }
 
 /** Le settimane del mese, da lunedì; `null` = casella vuota prima del primo o dopo l'ultimo. */
-export function weeksOf(period: string, entries: readonly PlanEntry[], today: string): (PlanDay | null)[][] {
+export function weeksOf<E extends PlanEntry>(
+  period: string,
+  entries: readonly E[],
+  today: string,
+): (PlanDay<E> | null)[][] {
   const first = new Date(`${period}-01T00:00:00Z`);
   const lead = (first.getUTCDay() + 6) % 7;
   const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  const cells: (PlanDay | null)[] = Array.from({ length: lead }, () => null);
+  const cells: (PlanDay<E> | null)[] = Array.from({ length: lead }, () => null);
   for (let n = 1; n <= last; n++) {
     const day = `${period}-${String(n).padStart(2, '0')}`;
     cells.push({
@@ -91,7 +104,7 @@ export function startPeriod(v: SocialMonthsView, entries: readonly PlanEntry[], 
 }
 
 /** Ciò che è ancora da vedere, e ciò che è già passato (il più recente per primo). */
-export function splitByTime(entries: readonly PlanEntry[], today: string) {
+export function splitByTime<E extends PlanEntry>(entries: readonly E[], today: string) {
   return {
     next: entries.filter((e) => e.day >= today),
     past: entries.filter((e) => e.day < today).reverse(),

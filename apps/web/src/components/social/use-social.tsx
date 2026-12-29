@@ -14,9 +14,9 @@ import { approvedPostsText, freeMonths, type Mate, matesOff } from '@/lib/social
 import { ItemSheet } from './item-sheet';
 import type { MonthActs } from './month-view';
 
-type Can = SocialMonthsView & { off: Mate[]; canTurnOn: boolean };
+export type Can = SocialMonthsView & { off: Mate[]; canTurnOn: boolean };
 
-export interface ClientSocial {
+export interface ClientSocial extends SocialActs {
   q: Query<SocialMonthsView>;
   now: Date;
   /** Il mese che si sta guardando: lo stesso nella colonna del piano e nella sezione Social. */
@@ -26,14 +26,6 @@ export interface ClientSocial {
   can: Can | null;
   entries: PlanEntry[];
   free: ReturnType<typeof freeMonths>;
-  /** Sole, se è spenta e chi guarda può accenderla. */
-  soleOff: Mate[];
-  busy: string | null;
-  start: (period: string, mates?: readonly Mate[]) => Promise<boolean>;
-  actsFor: (month: SocialMonth) => MonthActs;
-  openItem: (month: SocialMonth, item: SocialMonthItem) => void;
-  /** Il foglio dell'uscita aperta: si mette una volta sola nella pagina. */
-  sheet: ReactNode;
 }
 
 /** Nella colonna del piano c'è un pulsante per chi guarda: qualcosa da decidere, o un mese da far scrivere. */
@@ -54,32 +46,45 @@ export function planNeedsYou({ can, period, free }: Pick<ClientSocial, 'can' | '
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/**
- * Il social di un cliente e tutto ciò che ci si può fare. La pagina lo legge una volta e lo dà sia alla colonna del
- * piano editoriale (decisione 584) sia alla sezione Social (564, 566): stesso mese, stessi pulsanti, stesso foglio.
- */
-export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): ClientSocial {
+export interface SocialActs {
+  /** Sole, se è spenta e chi guarda può accenderla. */
+  soleOff: Mate[];
+  busy: string | null;
+  start: (period: string, mates?: readonly Mate[]) => Promise<boolean>;
+  actsFor: (month: SocialMonth) => MonthActs;
+  openItem: (month: SocialMonth, item: SocialMonthItem) => void;
+  /** Il foglio dell'uscita aperta: si mette una volta sola nella pagina. */
+  sheet: ReactNode;
+}
+
+/** Ciò che si può fare sul social di un cliente, qualunque pagina lo mostri: la sua scheda o «Piani» (588). */
+export function useSocialActs({
+  clientId,
+  who,
+  can,
+  refresh,
+  refreshAgents,
+  onStarted,
+}: {
+  clientId: string | null;
+  /** Il nome da mettere nel foglio dell'uscita, dove si vedono più clienti insieme. */
+  who?: string | undefined;
+  can: Can | null;
+  /** Rilegge i mesi. */
+  refresh: () => Promise<unknown>;
+  /** Rilegge chi è acceso, se sta da un'altra parte. */
+  refreshAgents?: () => Promise<unknown>;
+  onStarted?: (period: string) => void;
+}): SocialActs {
   const { workspaceId } = useApp();
   const ws = workspaceId as string;
+  const client = clientId as string;
   const ds = useDataSource();
   const toast = useToast();
-  const now = useNow();
-  const asked = useSearchParams().get('mese');
-  const clientId = d.client.id;
-  const q = useQuery(
-    workspaceId,
-    ['agents', 'drafts', 'runs', 'clients'],
-    (x) => x.getSocialMonths(ws, clientId),
-    [workspaceId, clientId],
-  );
-  const v = q.data;
-  const [picked, setPicked] = useState<string | null>(asked && PERIOD.test(asked) ? asked : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<{ period: string; ref: string } | null>(null);
-  const entries = useMemo(() => entriesOf(v?.months ?? []), [v]);
-  const can = v ? { ...v, off: matesOff(d.agents), canTurnOn: d.canToggle } : null;
   // il piano lo scrive Sole: se chi guarda può accenderla, la accende da qui
-  const soleOff = d.canToggle ? (can?.off ?? []).filter((m) => m.slug === 'wanda-maximoff') : [];
+  const soleOff = can?.canTurnOn ? can.off.filter((m) => m.slug === 'wanda-maximoff') : [];
 
   /** Una cosa per volta: si dice com'è andata, e la pagina si rilegge comunque. */
   async function run(key: string, act: () => Promise<SocialStepResult>): Promise<boolean> {
@@ -92,20 +97,20 @@ export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): Cli
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Non è andata: riprova.', 'error');
     }
-    await q.refresh();
+    await refresh();
     setBusy(null);
     return ok;
   }
   /** Chi è spento si accende con lo stesso pulsante che lo fa lavorare. */
   const turnOn = async (mates: readonly Mate[]) => {
-    for (const m of mates) await ds.setClientAgent(ws, clientId, m.slug, true);
-    if (mates.length > 0) await refresh();
+    for (const m of mates) await ds.setClientAgent(ws, client, m.slug, true);
+    if (mates.length > 0) await refreshAgents?.();
   };
   const start = (period: string, mates: readonly Mate[] = soleOff) =>
     run('write', async () => {
       await turnOn(mates);
-      const r = await ds.startSocialPlan(ws, clientId, period);
-      if (r.ok) setPicked(period);
+      const r = await ds.startSocialPlan(ws, client, period);
+      if (r.ok) onStarted?.(period);
       return r;
     });
   /** Uno alla volta: se uno non passa gli altri vanno avanti, e il motivo si legge alla fine. */
@@ -146,18 +151,21 @@ export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): Cli
     };
   };
 
-  const month = open ? v?.months.find((m) => m.period === open.period) : undefined;
+  const month = open ? can?.months.find((m) => m.period === open.period) : undefined;
   const planId = month?.planId ?? null;
   // il mese resta quello anche mentre il foglio si chiude: `ItemSheet` tiene l'ultima uscita
   const [last, setLast] = useState(month);
   if (month && month !== last) setLast(month);
   const shown = month ?? last;
   const sheet =
-    v && shown ? (
+    can && shown ? (
       <ItemSheet
+        // due clienti possono avere la stessa uscita alla stessa ora: ciò che si stava scrivendo non passa all'altro
+        key={client}
+        who={who}
         item={month?.items.find((i) => i.ref === open?.ref) ?? null}
         month={shown}
-        can={v}
+        can={can}
         busy={busy === 'item' ? 'approve' : busy === 'change' || busy === 'confirm' ? busy : null}
         onClose={() => setOpen(null)}
         onApprove={(ids) => void approve('item', ids).then((ok) => ok && setOpen(null))}
@@ -167,10 +175,46 @@ export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): Cli
         onConfirm={(ids, out) => {
           if (planId) void run('confirm', () => ds.confirmSocialPosts(ws, planId, ids, out));
         }}
-        loadFiles={() => ds.listSocialFiles(ws, clientId)}
+        loadFiles={() => ds.listSocialFiles(ws, client)}
       />
     ) : null;
 
+  return {
+    soleOff,
+    busy,
+    start,
+    actsFor,
+    openItem: (m, i) => setOpen({ period: m.period, ref: i.ref }),
+    sheet,
+  };
+}
+
+/**
+ * Il social di un cliente e tutto ciò che ci si può fare. La pagina lo legge una volta e lo dà sia alla colonna del
+ * piano editoriale (decisione 584) sia alla sezione Social (564, 566): stesso mese, stessi pulsanti, stesso foglio.
+ */
+export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): ClientSocial {
+  const { workspaceId } = useApp();
+  const now = useNow();
+  const asked = useSearchParams().get('mese');
+  const clientId = d.client.id;
+  const q = useQuery(
+    workspaceId,
+    ['agents', 'drafts', 'runs', 'clients'],
+    (x) => x.getSocialMonths(workspaceId as string, clientId),
+    [workspaceId, clientId],
+  );
+  const v = q.data;
+  const [picked, setPicked] = useState<string | null>(asked && PERIOD.test(asked) ? asked : null);
+  const entries = useMemo(() => entriesOf(v?.months ?? []), [v]);
+  const can = v ? { ...v, off: matesOff(d.agents), canTurnOn: d.canToggle } : null;
+  const acts = useSocialActs({
+    clientId,
+    can,
+    refresh: q.refresh,
+    refreshAgents: refresh,
+    onStarted: setPicked,
+  });
   return {
     q,
     now,
@@ -179,11 +223,6 @@ export function useSocial(d: ClientDetail, refresh: () => Promise<boolean>): Cli
     can,
     entries,
     free: freeMonths(v?.months ?? [], now),
-    soleOff,
-    busy,
-    start,
-    actsFor,
-    openItem: (m, i) => setOpen({ period: m.period, ref: i.ref }),
-    sheet,
+    ...acts,
   };
 }

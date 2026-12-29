@@ -10,6 +10,7 @@ import {
 import { FakePostReader } from '@hq/runtime/social-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  type ClientSocialPlans,
   DataError,
   type SocialMonthsView,
   type SocialReply,
@@ -352,5 +353,17 @@ describe('passata la data: sono usciti davvero?', () => {
     expect((await month()).step).toBe('publish');
     expect((await confirm(manager, ids, true)).message).toBe('Segnati: sono usciti 2 post.');
     expect(await month()).toMatchObject({ step: 'done', status: 'published' });
+  }, 60_000);
+
+  it('la pagina «Piani» mostra gli stessi mesi, con l’ultima versione del piano e tutti i post', async () => {
+    const m = await month();
+    // il piano è stato riscritto: conta la versione nuova
+    const version = await rt.service.socialReader.latestVersion(planOf(m));
+    expect(version?.version).toBeGreaterThan(1);
+    expect(m.items.map((i) => i.theme).sort()).toEqual(version?.items.map((i) => i.theme).sort());
+    for (const s of [capo, manager, viewer]) {
+      const rows = await call<ClientSocialPlans[]>(s, 'listSocialPlans', WS);
+      expect(rows.find((r) => r.client.id === PILOT_CLIENT_ID)?.social).toEqual(await look(s));
+    }
   }, 60_000);
 });

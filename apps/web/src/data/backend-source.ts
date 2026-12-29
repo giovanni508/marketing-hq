@@ -54,6 +54,7 @@ import {
   type ClaudeLoginView,
   type ClientDetail,
   type ClientHistoryPanel,
+  type ClientSocialPlans,
   type ClientStylePanel,
   type ClientSummary,
   type ConfirmResearchResult,
@@ -923,6 +924,9 @@ export class BackendDataSource implements DataSource {
   }
   getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
     return this.rpc('getSocialMonths', ws, clientId);
+  }
+  listSocialPlans(ws: Id): Promise<ClientSocialPlans[]> {
+    return this.rpc('listSocialPlans', ws);
   }
   recordClientDecision(ws: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult> {
     return this.rpc('recordClientDecision', ws, planId, answer);

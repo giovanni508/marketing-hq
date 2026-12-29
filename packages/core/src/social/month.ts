@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { makeEvent } from '../bus/event-bus.ts';
 import type {
+  ClientAccount,
   Draft,
   DriveLink,
   EventBus,
@@ -461,7 +462,12 @@ export async function socialAccountsOf(
   store: Pick<Store, 'clientExtras'>,
   clientId: Id,
 ): Promise<SocialAccounts> {
-  const list = (await store.clientExtras.listAccounts(clientId)).filter((a) => a.service === 'ghl');
+  return socialAccountsFrom(await store.clientExtras.listAccounts(clientId));
+}
+
+/** Gli stessi account, quando quelli del cliente sono già stati letti. */
+export function socialAccountsFrom(accounts: readonly ClientAccount[]): SocialAccounts {
+  const list = accounts.filter((a) => a.service === 'ghl');
   const one = (kind: string) => list.find((a) => a.kind === kind) ?? null;
   const channel = (canale: SocialPostChannel): SocialPostAccount | null => {
     const a = one(canale);

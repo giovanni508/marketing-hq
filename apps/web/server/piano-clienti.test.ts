@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type AgentDetail,
   type AutomationsOverview,
+  type ClientSocialPlans,
   type ClientSummary,
   DataError,
   type SocialMonthsView,
@@ -76,6 +77,47 @@ describe('a che punto è il piano di ogni cliente', () => {
     const now = await call<SocialMonthsView>(capo, 'getSocialMonths', WS, id);
     expect(now.months[0]).toMatchObject({ writing: true, waiting: false });
   }, 30_000);
+});
+
+describe('i piani di tutti i clienti insieme (588)', () => {
+  const all = (s: BackendService) => call<ClientSocialPlans[]>(s, 'listSocialPlans', WS);
+
+  it('per ognuno c’è ciò che dice la sua scheda, con i permessi di chi guarda', async () => {
+    const id = await create('Sartoria Lina', { notes: 'Sartoria su misura.' });
+    await call(capo, 'startSocialPlan', WS, id, MESE);
+    for (const s of [capo, manager, operatore, viewer]) {
+      const rows = await all(s);
+      const listed = await call<ClientSummary[]>(s, 'listClients', WS);
+      expect(rows.map((r) => r.client.id).sort()).toEqual(listed.map((c) => c.client.id).sort());
+      for (const r of rows) {
+        expect(r.social, r.client.name).toEqual(
+          await call<SocialMonthsView>(s, 'getSocialMonths', WS, r.client.id),
+        );
+        expect(r.canTurnOn, r.client.name).toBe(
+          listed.find((c) => c.client.id === r.client.id)?.canStartPlan,
+        );
+      }
+    }
+    expect((await all(capo)).find((r) => r.client.id === id)?.social.months).toMatchObject([
+      { period: MESE, writing: true, waiting: true },
+    ]);
+  }, 60_000);
+
+  it('dice se Sole è accesa per quel cliente; un cliente archiviato non c’è', async () => {
+    const id = await create('Bar Centrale', { notes: 'Bar e colazioni.' });
+    const row = async () => (await all(capo)).find((r) => r.client.id === id);
+    expect((await row())?.agentsOn).toContain(SOLE);
+    await call(capo, 'setClientAgent', WS, id, SOLE, false);
+    expect((await row())?.agentsOn).not.toContain(SOLE);
+    await rt.root.db.pg.query(`update public.clients set status = 'archived' where id = $1`, [id]);
+    expect(await row()).toBeUndefined();
+  }, 30_000);
+
+  it('di un’altra agenzia non si legge niente', async () => {
+    expect(await code(call(viewer, 'listSocialPlans', '00000000-0000-4000-8000-00000000dead'))).not.toBe(
+      'ok',
+    );
+  });
 });
 
 describe('l’interruttore dell’agenzia', () => {

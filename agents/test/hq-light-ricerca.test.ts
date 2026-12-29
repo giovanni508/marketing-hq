@@ -142,6 +142,17 @@ describe('piano editoriale', () => {
     expect(leggi('squadra/tutorial.md')).toMatch(/«piano di <cliente>»/);
   });
 
+  // decisione 588: come la pagina «Piani» della web
+  it('senza cliente mostra il mese di tutti insieme, con in alto chi aspetta il Capo', () => {
+    const claude = leggi('CLAUDE.md').replace(/\s+/g, ' ');
+    expect(claude).toMatch(/\*\*«piani»\*\* \(o «PED», «piano» senza cliente/);
+    expect(claude).toMatch(/in alto chi aspetta lui, in fondo chi non ha un piano/);
+    expect(claude).toMatch(
+      /una tabella sola con le uscite di tutti in ordine di data: giorno e ora, cliente/,
+    );
+    expect(leggi('squadra/tutorial.md')).toMatch(/per tutti i clienti insieme, «piani»/);
+  });
+
   // decisione 585: nella light non c'è un orologio, chi è senza piano lo cerca la Regia
   it('ogni cliente ha il suo, senza chiederlo: la Regia cerca chi ne è senza e lo passa a Sole', () => {
     const claude = leggi('CLAUDE.md');

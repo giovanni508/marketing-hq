@@ -12,6 +12,20 @@ describe('menu: voci Skill e Agenzie', () => {
   });
 });
 
+describe('menu: voce «Piani» (decisione 588)', () => {
+  it('sta a sinistra per tutti, subito dopo la Caverna, anche nella barra del telefono', () => {
+    for (const role of ['capo', 'manager', 'operatore', 'viewer', null]) {
+      const main = navFor({}, role).filter((n) => n.primary);
+      expect(main.slice(0, 2).map((n) => [n.href, n.label])).toEqual([
+        ['/caverna', 'Caverna'],
+        ['/piani', 'Piani'],
+      ]);
+      // con Chat e Altro sono sette: le colonne della barra in basso
+      expect(main).toHaveLength(6);
+    }
+  });
+});
+
 describe('menu: voce "Telefono" solo con il backend simulato', () => {
   it('simulato: c’è', () => {
     expect(has(navFor({ simulated: true }))).toBe(true);

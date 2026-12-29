@@ -44,7 +44,7 @@ function Count({ n, children, urgent }: { n: number; urgent?: boolean; children?
   );
 }
 
-/** Telefono: le cinque schermate di ogni giorno in basso, e il foglio con tutte le altre. */
+/** Telefono: le schermate di ogni giorno in basso, e il foglio con tutte le altre. */
 export function PhoneNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
@@ -62,7 +62,7 @@ export function PhoneNav() {
       <nav
         aria-label="Principale"
         data-mobile-nav
-        className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-x-0 border-b-0 px-1 pb-[env(safe-area-inset-bottom)]"
+        className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-x-0 border-b-0 px-1 pb-[env(safe-area-inset-bottom)]"
       >
         {primary.map((n) => {
           const on = pathname.startsWith(n.href);

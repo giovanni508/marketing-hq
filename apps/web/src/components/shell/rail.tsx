@@ -13,7 +13,7 @@ import { NavLink, NavPending } from './nav-link';
 const isOn = (pathname: string, n: NavItem) => pathname === n.href || pathname.startsWith(`${n.href}/`);
 const OTHERS: NavGroup[] = ['lavoro', 'collegamenti', 'persone'];
 
-/** Barra a sinistra (computer): le cinque schermate di ogni giorno, e "Altro" con tutto il resto. */
+/** Barra a sinistra (computer): le schermate di ogni giorno, e "Altro" con tutto il resto. */
 export function Rail() {
   const pathname = usePathname();
   const pending = usePendingCount();

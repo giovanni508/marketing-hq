@@ -5,8 +5,8 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 ## 0. Da dove si riparte (29 dicembre 2026)
 
 - **Online:** tutto fino alla decisione 587 (tredicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
-- **Finito il marchio di HQ Lab (587):** scelto da Giovanni e messo nell'app. Originali, immagini e guida d'uso sono in `docs/marchio/`; il resto è in §7, primo punto.
-- **Finito sul piano editoriale:** la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
+- **Finito il marchio di HQ Lab (587):** scelto da Giovanni e messo nell'app. Originali, immagini e guida d'uso sono in `docs/marchio/`; il resto è in §7, secondo punto.
+- **Finito sul piano editoriale (PED):** la voce **«Piani» nella barra a sinistra** con il calendario di tutti i clienti (588), la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
 - **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
 - **Come si fa:** i comandi di ogni giorno (controlli, uscita, migrazioni, prove nel browser) sono in §10.
@@ -24,7 +24,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-587** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **588** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-588** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **589** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `marchio/README.md` | Il marchio: quale file usare, colori, misure, cosa non fare. Accanto, tutti i disegni |
@@ -196,6 +196,12 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
+**«Piani», il calendario social di tutti i clienti (588, ramo `feat/ped-a-sinistra`, 29/12).** Parole di Giovanni: «la sezione dei ped la vorrei sulla sx eprche social è importante» (PED = piano editoriale).
+- **Com'è.** Seconda voce della barra a sinistra, e della barra in basso sul telefono. Clienti a sinistra con chi aspetta te in alto, calendario grande del mese, prossime uscite. Scegliendo un cliente si approva il piano e si segna la sua risposta da lì. Il cliente è quello scelto in alto (`useApp().clientId`); il mese è nell'indirizzo, `/piani?mese=AAAA-MM`.
+- **Dove sta il codice.** Pagina `apps/web/src/app/(app)/piani/page.tsx`; pezzi `apps/web/src/components/social/plans-board.tsx`; logica pura `apps/web/src/lib/piani.ts`; azioni in comune con la scheda del cliente `useSocialActs` in `components/social/use-social.tsx`; server `listSocialPlans` e `socialMonthsBy` in `apps/web/server/service.ts`; letture `packages/db/src/store/social-calendar.ts`.
+- **Da sapere.** `.panel` è una classe, non un'utility di Tailwind: con una variante davanti (`@min-[45rem]/piani:panel`) non genera niente. Con la chat aperta su uno schermo piccolo le caselle mostrano solo le iniziali del cliente.
+- **Light.** Si scrive «piani» o «PED» (in `CLAUDE.md`, sezione «Piano, cronologia e risparmio»). Non provato con Claude vero.
+
 **Il marchio di HQ Lab (587, ramo `feat/marchio`, 29/12).** Parole di Giovanni: «con skil /logo-design:logo-design creaiamo la brand identity della piattaforma brandizziamola correttamente» e, davanti ai concept, «La prima versione del logo».
 - **Com'è.** Una H scavata nella roccia: la tacca in alto sono le porte, l'arco in basso la Caverna, il cerchio la luce accesa. È la A del primo giro, senza cambiarne la forma. Le lettere «HQ Lab» sono disegnate, non scritte con un carattere.
 - **Dove si vede.** Barra, pagine d'ingresso, scheda del browser, app installata, icona di Windows, programma per computer, porte di ferro, anteprima dei link, README.
@@ -222,7 +228,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 - **Dove sta il codice.** Logica pura `apps/web/src/lib/piano-cliente.ts`; colonna `apps/web/src/components/social/plan-column.tsx`; `use-social.tsx` legge una volta sola per colonna e scheda «Social». Due colonne da 45rem di larghezza interna (`@container/cliente`).
 - **Dati di esempio.** `apps/web/src/data/fixture-social.ts`: dicembre 2026 pieno e gennaio 2027 dal cliente. Per vederli: `DATI=fixture` con `scripts/lavoro/foto.mjs`.
 - **Tailwind.** Per nascondere in un contenitore con nome serve `@min-[45rem]/cliente:hidden`: la forma `@[45rem]/cliente:hidden` non genera la regola.
-- **Passi possibili dopo, da proporre a Giovanni.** (1) Miniature vere di immagini e reel: il computer HQ salva una copia piccola quando genera il file (serve una migrazione); ha senso dopo la prima generazione vera. (2) Una voce «Piano» nella barra a sinistra con il calendario di tutti i clienti. (3) Spostare un'uscita trascinandola nel calendario.
+- **Passi possibili dopo, da proporre a Giovanni.** (1) Miniature vere di immagini e reel: il computer HQ salva una copia piccola quando genera il file (serve una migrazione); ha senso dopo la prima generazione vera. (2) Spostare un'uscita trascinandola nel calendario, anche da «Piani» (588).
 
 **«Caverna viva» (2026-12-22, richiesta grande di Giovanni; piano in `docs/superpowers/plans/2026-12-22-caverna-viva.md`). Tutto unito e pubblicato** (ramo `feat/cv-integra`; prima uscita con la sola grafica alle 16:16, seconda con tutto il resto la sera del 22/12, vedi §9).
 - **Grafica (489, 520-529; solo web).** La Caverna è sempre accesa dietro; ogni pagina è una lastra a tutto schermo che si sovrappone alla precedente; chat fissa a destra da 1280 px (sotto, si apre dal bottone); ambra = tocca a te, acqua = stanno lavorando.
@@ -442,6 +448,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 16:21 | **Dodicesima uscita online**: i testi della 586 sono nei file serviti dal sito (alle 16:11 non c'erano ancora); pagine senza accesso controllate da computer e da telefono senza errori. Esito letto dal sito e non da GitHub, che aveva finito le letture anonime. **Non provato:** online con un accesso vero, e un piano vero scritto da Sole. |
 | 2026-12-29 16:47 | **Il marchio di HQ Lab (587)**: Giovanni ha scelto «La prima versione del logo», la A del primo giro. Kit completo in `docs/marchio/` (disegni, PNG, tavola, guida) e marchio nell'app: barra, ingresso, icone, porte di ferro, anteprima dei link. Prove: core 1141, db 901, agents 353, runtime 414, web 1469, connectors 99, drive 62, computer 56, evals 52, memory 48, costs 35, learning 36, taxonomy 24, ui 15; `hq-tray` rossa nel giro completo col PC carico, da sola 17 su 17. Light invariata. |
 | 2026-12-29 16:58 | **Tredicesima uscita online (587)**: `main` e `review/produzione` a `30e8de8`. Dal sito: icone, porte e logo nuovi, pagine senza accesso senza errori da computer e da telefono. Trovato e corretto dopo la prima pubblicazione: l'anteprima dei link puntava a `localhost`, perché Turborepo nascondeva `HQ_APP_URL` alla costruzione; ora l'indirizzo è giusto e l'immagine si scarica. Dopo la correzione rifatte solo le prove toccate, i tipi e la costruzione. **Non provato:** online con un accesso vero, l'anteprima dentro WhatsApp o Slack, l'icona su un telefono con l'app già installata. |
+| 2026-12-29 17:56 | **«Piani» nella barra a sinistra (588)**, sul ramo `feat/ped-a-sinistra`: il calendario social di tutti i clienti, con la scelta del cliente e l'approvazione da lì. Light: «piani» e «PED». Nel browser, con cinque piani di prova: scelta del cliente, apertura di un'uscita, «+2», approvazione del piano, ritorno indietro; da 360 a 1920 px. Trovati e corretti: chiavi doppie tra clienti, pagina che scorreva di lato sul telefono. Prove: core 1141, db 901, agents 354, runtime 414, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15 verdi. Web: 7 prove e un avvio cadute per tempo scaduto col PC carico (tre gruppi insieme), rifatte da sole a PC libero tutte verdi. |
 
 ## 10. Ricette di ogni giorno
 

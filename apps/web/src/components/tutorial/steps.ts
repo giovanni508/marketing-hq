@@ -1,6 +1,6 @@
 /** La guida di Zeno: cosa si legge a ogni passo, secondo il ruolo e lo schermo. Solo dati: si prova senza browser. */
 export type Mark =
-  'stanza' | 'agenti' | 'ordine' | 'chat' | 'officina' | 'approvazioni' | 'clienti' | 'claude';
+  'stanza' | 'agenti' | 'ordine' | 'chat' | 'officina' | 'approvazioni' | 'piani' | 'clienti' | 'claude';
 export type GuideRole = 'capo' | 'manager' | 'operatore' | 'viewer';
 
 export interface GuideStep {
@@ -68,12 +68,20 @@ export function guideSteps(i: { role: GuideRole; phone: boolean }): GuideStep[] 
       text: APPROVALS[role],
     },
     {
-      id: 'clienti',
-      mark: 'clienti',
+      id: 'piani',
+      mark: 'piani',
       title: 'Ogni cliente ha il suo piano',
       text: decides
-        ? 'Sole lo scrive da sola, ogni mese: aprendo un cliente trovi date, testi e cosa aspetta te. Se ne aggiungi uno, HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel.'
-        : 'Aprendo un cliente vedi il piano editoriale, con date, testi e a che punto è ogni post. Di fianco ci sono la scheda, lo stile e i lavori fatti.',
+        ? 'Sole scrive da sola il piano social di ogni cliente, ogni mese. Qui li vedi tutti in un calendario: scegli un cliente, leggi le uscite e approvi.'
+        : 'Qui c’è il calendario social di tutti i clienti: date, testi e a che punto è ogni post.',
+    },
+    {
+      id: 'clienti',
+      mark: 'clienti',
+      title: 'Tutto di un cliente, in una pagina',
+      text: decides
+        ? 'Piano, scheda, stile e lavori fatti. Se aggiungi un cliente, HQ cerca da solo il sito, i dati e il lavoro già fatto in GoHighLevel.'
+        : 'Aprendo un cliente trovi il suo piano, la scheda, lo stile e i lavori fatti.',
     },
   ];
   if (!viewer)

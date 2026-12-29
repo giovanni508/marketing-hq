@@ -34,6 +34,18 @@ describe('i passi della guida', () => {
     expect(ids).not.toContain('claude');
   });
 
+  it('i piani di tutti i clienti hanno il loro passo, per ogni ruolo', () => {
+    for (const role of ROLES) {
+      const s = guideSteps({ role, phone: false });
+      const i = s.findIndex((x) => x.mark === 'piani');
+      expect(s[i]?.text).toContain('calendario');
+      expect(s[i + 1]?.mark).toBe('clienti');
+    }
+    expect(guideSteps({ role: 'viewer', phone: false }).find((s) => s.id === 'piani')?.text).not.toContain(
+      'approvi',
+    );
+  });
+
   it('sul telefono si illuminano le cose che sul telefono ci sono', () => {
     const marks = guideSteps({ role: 'capo', phone: true }).map((s) => s.mark);
     expect(marks).toContain('agenti');
