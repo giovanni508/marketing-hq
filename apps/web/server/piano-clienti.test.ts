@@ -133,3 +133,50 @@ describe('un cliente senza account Meta', () => {
     expect(d.launchBlockers).toEqual([]);
   }, 30_000);
 });
+
+describe('un piano è di un cliente solo (586)', () => {
+  it('senza cliente non parte, neanche se il lavoro non è indicato', async () => {
+    for (const automationId of [`${SOLE}.piano-editoriale`, undefined]) {
+      const error = (await call(capo, 'launchAgent', WS, {
+        agentSlug: SOLE,
+        clientId: null,
+        automationId,
+        instructions: 'fammi il piano editoriale',
+      }).catch((e) => e)) as DataError;
+      expect(error.code).toBe('blocked');
+      expect(error.message).toContain('scegli prima il cliente');
+    }
+  }, 30_000);
+
+  it('«il piano di marzo» scritto a parole è il piano di marzo', async () => {
+    const id = await create('Mese a parole', { notes: 'Fioraio di quartiere.' });
+    const launch = (more: Record<string, unknown>) =>
+      call<{ job: { payload: { options: { mese?: string } } } }>(capo, 'launchAgent', WS, {
+        agentSlug: SOLE,
+        clientId: id,
+        automationId: `${SOLE}.piano-editoriale`,
+        ...more,
+      });
+    const march = (await launch({ instructions: 'Fammi il piano editoriale di marzo' })).job.payload.options;
+    expect(march.mese).toMatch(/^20\d\d-03$/);
+    // la scelta nel menu vince sulle parole
+    const chosen = await launch({ instructions: 'come marzo', month: '2027-05' });
+    expect(chosen.job.payload.options.mese).toBe('2027-05');
+  }, 30_000);
+
+  it('rifiutato in partenza: la pagina del lavoro dice il motivo, non che è sparito', async () => {
+    const { job } = await call<{ job: { id: string } }>(capo, 'launchAgent', WS, {
+      agentSlug: SOLE,
+      clientId: PILOT_CLIENT_ID,
+      automationId: `${SOLE}.piano-editoriale`,
+      month: '2027-08',
+    });
+    await rt.root.db.pg.query(
+      `update public.job_queue set status = 'succeeded', result = $2::jsonb where id = $1`,
+      [job.id, JSON.stringify({ skipped: 'Il piano editoriale di agosto 2027 è stato annullato.' })],
+    );
+    const error = (await call(capo, 'getRun', WS, `job_${job.id}`).catch((e) => e)) as DataError;
+    expect(error.code).toBe('blocked');
+    expect(error.message).toContain('agosto 2027');
+  }, 30_000);
+});

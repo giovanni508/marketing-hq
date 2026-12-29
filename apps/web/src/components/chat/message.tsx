@@ -1,6 +1,12 @@
 'use client';
 
-import type { ChatMention, ChatMessage, ChatWorkProposal } from '@hq/core/browser';
+import {
+  type ChatMention,
+  type ChatMessage,
+  type ChatWorkProposal,
+  PLAN_AGENT,
+  planGoesElsewhere,
+} from '@hq/core/browser';
 import { AgentAvatar, Balloon, cn, PersonAvatar } from '@hq/ui';
 import { ArrowRight, Broadcast, Play, Question, SealCheck, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
@@ -268,7 +274,9 @@ export function MessageRow({
         {proposals.length > 0 ? (
           <div className={cn('mt-2 flex flex-col gap-1.5', human && 'items-end')}>
             {proposals.map((p) => {
-              const e = agentOf(p.agentSlug);
+              // il piano editoriale lo scrive sempre Sole: il pulsante lo dice già qui (decisione 586)
+              const moved = planGoesElsewhere(p.agentSlug, p.text);
+              const e = agentOf(moved ? PLAN_AGENT : p.agentSlug);
               if (!e) return null;
               const done = launched.has(`${m.id}:${p.agentSlug}`);
               return (
@@ -281,7 +289,11 @@ export function MessageRow({
                   style={{ background: e.color }}
                 >
                   <Play size={14} weight="fill" aria-hidden />
-                  {done ? `Lancio di ${e.hero.name} avviato` : `Lancia ${e.hero.name}`}
+                  {!done
+                    ? `Lancia ${e.hero.name}`
+                    : moved
+                      ? 'Lancio avviato'
+                      : `Lancio di ${e.hero.name} avviato`}
                 </button>
               );
             })}

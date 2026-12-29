@@ -74,6 +74,7 @@ import {
   mediaResultsOf,
   mediaStillToDo,
   mergeClientOptions,
+  monthFromText,
   monthName,
   type NewClientAccount,
   type NewWorkspaceInput,
@@ -82,6 +83,7 @@ import {
   nextFireOf,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PLAN_AUTOMATION,
+  PLAN_NEEDS_CLIENT,
   PRESENCE_ONLINE_SECONDS,
   REEL_AUTOMATION,
   type ResearchScope,
@@ -1516,6 +1518,8 @@ export class BackendService {
     // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
     const automationId =
       input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
+    if (automationId === PLAN_AUTOMATION && !input.clientId)
+      throw new DataError('blocked', PLAN_NEEDS_CLIENT);
     const meta = this.usesMeta(entry, automationId);
     const needs = this.needs(entry, lights, accounts ? accounts.map((a) => a.service) : null);
     const toggleOn = input.clientId
@@ -1537,6 +1541,10 @@ export class BackendService {
       if (!automation || !canStartFrom(automation, from, { workspaceId: ws, clientId: input.clientId }))
         throw new DataError('invalid', 'Questo lavoro non può partire da quella bozza: scegline un’altra.');
     }
+    // «il piano di marzo» scritto a parole vale come il mese scelto nel menu
+    const month =
+      input.month ??
+      (automationId === PLAN_AUTOMATION ? monthFromText(input.instructions, new Date()) : null);
     // Il job lo prende il computer di chi lancia: la run porta il suo nome, come richiedono le RLS di `runs`.
     const device = await this.myDevice(ws);
     const launch = await this.rt.launcher(me).launch(
@@ -1545,7 +1553,7 @@ export class BackendService {
         agentSlug: entry.slug,
         clientId: input.clientId,
         automationId,
-        options: input.month ? { ...saved, mese: input.month } : saved,
+        options: month ? { ...saved, mese: month } : saved,
         ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
         ...(input.sourceDraftId !== undefined ? { sourceDraftId: input.sourceDraftId } : {}),
         targetDeviceId: device?.id ?? null,
@@ -3134,6 +3142,9 @@ export class BackendService {
       else {
         const v = (await this.runViews(ws, c)).find((x) => x.run.id === runId);
         if (v) return v;
+        // rifiutato prima di cominciare (agente spento, piano già approvato): si dice perché, non che è sparito
+        const why = (job.result as { skipped?: unknown } | null)?.skipped;
+        if (job.workspaceId === ws && typeof why === 'string') throw new DataError('blocked', why);
         throw new DataError('not_found', 'Run non trovata.');
       }
     }

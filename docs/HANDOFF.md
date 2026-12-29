@@ -4,8 +4,9 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 
 ## 0. Da dove si riparte (29 dicembre 2026)
 
-- **Online:** tutto fino alla decisione 585 (undicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
-- **In lavorazione:** niente a metà. Le ultime richieste di Giovanni sono finite: il **piano editoriale a sinistra** nella pagina di ogni cliente (584) e **un piano per ogni cliente**, che parte da solo (585). I passi che si possono proporre dopo sono in §7, secondo punto; quello che aspetta Giovanni è in §8.
+- **Online:** tutto fino alla decisione 586 (dodicesima uscita). `main` e `review/produzione` allo stesso commit, 67 migrazioni in produzione, light pubblicata su hq-Light.
+- **In lavorazione: il marchio di HQ Lab.** I tre concept sono pronti e si aspetta la scelta di Giovanni (§7, primo punto): prima della scelta non si tocca il logo nell'app.
+- **Finito sul piano editoriale:** la colonna **a sinistra** nella pagina di ogni cliente (584), **un piano per ogni cliente** che parte da solo (585), e il piano lo scrive **sempre Sole** (586). I passi che si possono proporre dopo sono in §7, alla voce 584; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
 - **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
 - **Come si fa:** i comandi di ogni giorno (controlli, uscita, migrazioni, prove nel browser) sono in §10.
@@ -23,7 +24,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-585** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **586** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-586** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **587** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
@@ -193,6 +194,18 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 6. **Registro dell'icona.** Il computer acceso tiene `computer.log` aperto, quindi l'icona scrive anche in `icona.log`.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
+
+**Il marchio di HQ Lab (29/12, in attesa di Giovanni).** Parole sue: «con skil /logo-design:logo-design creaiamo la brand identity della piattaforma brandizziamola correttamente».
+- **A che punto è.** Tre concept in bianco e nero, disegnati e provati (da 16 a 256 px, sfocati, a un colore, su fondo scuro, a specchio): **A «La luce accesa»**, una H scavata nella roccia con la Caverna sotto e una luce dentro (consigliata); **B «Sette giorni»**, sette punti che fanno una H, quello di oggi tondo; **C «Porta e stanza»**, h e q con una gamba in comune.
+- **Dove sono i file.** Solo sul PC, in `.claude/worktrees/integra/workspace/marchio/` (cartella fuori da git): `concept.png`, `colore.png`, gli SVG e gli script che li disegnano.
+- **Cosa manca.** La scelta di Giovanni. Poi il kit (colori, versioni a un colore e in negativo, orizzontale e verticale, misura piccola, icone, tavola di presentazione, guida di una pagina) e l'app: `apps/web/src/components/logo.tsx`, `apps/web/src/app/{icon.svg,manifest.ts}`, `apps/web/public/icons/`. È grafica: non va nella light.
+- **Da sapere.** A 16 px il pallino di A si chiude un po': nel kit serve un disegno apposta per le misure piccole. La scritta è per ora Saira (licenza OFL) quasi di serie. Nessuna ricerca di marchi registrati: va consigliata a Giovanni.
+
+**Il piano lo scrive sempre Sole (586, ramo `feat/un-piano-per-cliente`, 29/12).** Parole di Giovanni: «ovviamente i piano deve ssere generato dall'agente giusto».
+- **Com'è.** Se si chiede un piano a un altro agente, in chat o dalla sua pagina, HQ propone Sole e lo dice; «Non è un piano, serve Kai» torna indietro. Il mese scritto a parole («di marzo») vale. Senza cliente il piano non parte.
+- **Difetti veri corretti.** Mese a parole ignorato; piano lanciabile senza cliente; lavoro rifiutato in partenza mostrato come «Questo lavoro non c'è più».
+- **Dove sta il codice.** `packages/core/src/social/plan-request.ts` (`asksForPlan`, `planGoesElsewhere`, `monthFromText`); risposte in chat `packages/core/src/chat/person-replies.ts`; regola comune `packages/core/src/runner/finish-work.ts`; app `launch-sheet.tsx`, `chat/launch-proposal.tsx`, `chat/message.tsx`, `live/run-detail.tsx`; server `apps/web/server/service.ts`.
+- **Light.** Regola in `CLAUDE.md` e nei 19 file degli agenti, provata con Claude vero in tre casi: Kai manda sempre da Sole.
 
 **Ogni cliente ha il suo piano, senza chiederlo (585, ramo `feat/un-piano-per-cliente`, 29/12).** Parole di Giovanni: «ogni cliente deve avere il suo piano».
 - **Com'è.** Il computer HQ, all'avvio e ogni 5 minuti, trova i clienti senza il piano del mese (dal giorno 20, del mese dopo) e lo fa scrivere a Sole, uno alla volta. Resta una bozza da approvare. Interruttore «Un piano per ogni cliente» in Team → Agenzia, **acceso di partenza**, separato da «Lavori a orario».

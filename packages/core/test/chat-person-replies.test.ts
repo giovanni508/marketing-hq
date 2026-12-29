@@ -94,6 +94,17 @@ describe('chi risponde alle persone', () => {
     expect(spento.agents).toEqual(['tony-stark']);
   });
 
+  it('un piano editoriale chiesto senza menzioni: risponde Sole, non chi sta lavorando sul cliente', () => {
+    const working = [act({ agentSlug: 'tony-stark', status: 'running' })];
+    const all = [...ALL, 'wanda-maximoff'];
+    const ask = { ...inClient(), text: 'Mi prepari il piano editoriale di gennaio?' };
+    expect(pick(ask, working, all)).toEqual({ agents: ['wanda-maximoff'], reason: 'plan_author' });
+    // se Sole è spenta su quel cliente non può rispondere lei
+    expect(pick(ask, working, ['tony-stark']).agents).toEqual(['tony-stark']);
+    // una domanda qualsiasi resta a chi ci sta lavorando
+    expect(pick({ ...inClient(), text: 'Come va?' }, working, all).reason).toBe('client_working');
+  });
+
   it('cliente senza menzioni: chi lavora su quel cliente (in corso prima), massimo 2', () => {
     const activities = [
       act({ agentSlug: 'clark-kent', status: 'succeeded', finishedAt: '2026-12-21T12:00:00.000Z' }),

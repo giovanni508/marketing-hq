@@ -11,7 +11,8 @@ PRIMA DI TUTTO
 3. Controlla che nessun'altra sessione stia lavorando: ultima riga del diario e ultimo commit su GitHub. Se sono di pochi minuti fa, chiedi a Giovanni.
 
 COSA FARE ADESSO
-Non c'è niente lasciato a metà. Le ultime due richieste sono online: il piano editoriale a sinistra nella pagina di ogni cliente (584) e un piano per ogni cliente che parte da solo (585). Per Giovanni il piano sarà il fulcro del software. Aspetta la sua prossima richiesta. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7, secondo punto: miniature vere delle immagini, un calendario con tutti i clienti, spostare un'uscita trascinandola.
+Una cosa è aperta: il marchio di HQ Lab. Tre concept sono pronti in .claude/worktrees/integra/workspace/marchio/ (concept.png e colore.png) e si aspetta che Giovanni scelga A, B o C. Se non l'ha ancora fatto, mostraglieli e chiedi; non toccare il logo nell'app prima della scelta. Quando sceglie, usa la skill logo-design dalla fase 7 e poi metti il marchio nell'app (HANDOFF §7, primo punto).
+Il piano editoriale è online: a sinistra nella pagina di ogni cliente (584), uno per ogni cliente che parte da solo (585), scritto sempre da Sole (586). Per Giovanni sarà il fulcro del software. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7 alla voce 584: miniature vere delle immagini, un calendario con tutti i clienti, spostare un'uscita trascinandola.
 Appena il computer HQ torna acceso, guarda per prima cosa se il primo piano automatico va a buon fine (HANDOFF §8).
 
 COME LAVORARE CON GIOVANNI

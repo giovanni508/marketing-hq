@@ -136,6 +136,21 @@ describe('chat: messaggi come vignette', () => {
     ).toContain('Lancia Nilo');
   });
 
+  it('se si chiede un piano editoriale a un altro agente, il pulsante dice già Sole (586)', () => {
+    const html = render({
+      kind: 'human',
+      author: { type: 'person', userId: ME },
+      authorName: 'Giovanni',
+      text: '@Nilo preparami il piano editoriale di marzo',
+      mentions: [{ type: 'agent', agentSlug: 'clark-kent', label: '@Nilo' }],
+      proposals: [
+        { agentSlug: 'clark-kent', clientId: null, text: 'preparami il piano editoriale di marzo' },
+      ],
+    });
+    expect(html).toContain('Lancia Sole');
+    expect(html).not.toContain('Lancia Nilo');
+  });
+
   it('il testo delle persone è testo semplice: niente HTML né link interpretati', () => {
     const html = render({
       kind: 'human',

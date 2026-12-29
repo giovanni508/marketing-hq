@@ -100,7 +100,7 @@ interface QueryState<T> {
 
 /** Non è un attimo di rete: rileggere dopo darebbe la stessa risposta. */
 export const isDefinitive = (e: unknown): boolean =>
-  e instanceof DataError && (e.code === 'forbidden' || e.code === 'not_found');
+  e instanceof DataError && (e.code === 'forbidden' || e.code === 'not_found' || e.code === 'blocked');
 
 /**
  * Carica dati dal DataSource e li ricarica quando arriva un aggiornamento in tempo reale sugli argomenti indicati.

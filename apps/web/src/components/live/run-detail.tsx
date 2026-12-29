@@ -56,7 +56,9 @@ export function RunDetail({
     workspaceId,
     id,
   ]);
-  const v = q.data ?? seed;
+  // un lavoro rifiutato in partenza non è più in coda, anche se l'elenco non lo sa ancora
+  const refused = q.error instanceof DataError && q.error.code === 'blocked' ? q.error.message : null;
+  const v = refused ? null : (q.data ?? seed);
   const back = wide ? null : (
     <button
       type="button"
@@ -70,7 +72,17 @@ export function RunDetail({
     return (
       <div>
         {back}
-        {isGone(q.error) ? (
+        {refused ? (
+          <EmptyState
+            title="Questo lavoro non è partito"
+            description={`${refused.charAt(0).toUpperCase()}${refused.slice(1)}`}
+            action={
+              <Button variant="secondary" onClick={onGone}>
+                Vai ai lavori
+              </Button>
+            }
+          />
+        ) : isGone(q.error) ? (
           <EmptyState
             title="Questo lavoro non c’è più"
             description="È stato tolto dalla lista, oppure il collegamento è di un’altra agenzia."

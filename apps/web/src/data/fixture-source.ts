@@ -93,6 +93,7 @@ import {
   type NewWorkspaceInput,
   PILOT_CLIENT_ID,
   PLAN_AUTOMATION,
+  PLAN_NEEDS_CLIENT,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
   pickSocialAccounts,
@@ -3583,6 +3584,9 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     const entry = AGENT_CATALOG.find((a) => a.slug === input.agentSlug);
     if (!entry) throw new DataError('not_found', 'Agente non trovato.');
+    const jobAsked =
+      input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
+    if (jobAsked === PLAN_AUTOMATION && !input.clientId) throw new DataError('blocked', PLAN_NEEDS_CLIENT);
     const blockers = this.launchBlockers(ws, entry, input.clientId);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
@@ -3596,8 +3600,7 @@ export class FixtureDataSource implements DataSource {
       workspaceId: wsId,
       agentSlug: entry.slug,
       clientId: input.clientId,
-      automationId:
-        input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation }))),
+      automationId: jobAsked,
       chainRunId: null,
       jobId: jobId,
       status: 'running',

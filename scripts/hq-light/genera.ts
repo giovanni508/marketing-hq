@@ -79,6 +79,7 @@ import {
   SOCIAL_POST_ACTION,
 } from '../../packages/core/src/social/ghl-post.ts';
 import { EDITORIAL_PLAN_ACTION } from '../../packages/core/src/social/month.ts';
+import { PLAN_AGENT_HERO } from '../../packages/core/src/social/plan-request.ts';
 import {
   renderStyleGuide,
   STYLE_GUIDE_AGENT,
@@ -934,7 +935,13 @@ ${DOMANDA_OUTPUT}
   annunci, landing, email, articoli, presentazioni) guarda la data in cima a quel file. Se il file manca o non è di oggi,
   e nella scheda c'è la cartella Drive, fallo aggiornare a ${eroeMateriali(agenti)}, con le regole di \`squadra/materiali.md\`, e aspetta che
   finisca. Basta una volta al giorno per cliente, o quando il Capo dice che ha caricato file nuovi.
-- Un ordine su un cliente senza menzioni: chi sta lavorando (o ha lavorato da poco) su quel cliente, altrimenti chi è competente per ruolo. Al massimo ${PERSON_REPLY_MAX_CLIENT}.
+- **Un lavoro va a chi lo sa fare.** Senza menzioni lo dai a chi ce l'ha tra le sue automazioni (\`squadra/chi-fa-cosa.md\`),
+  anche se su quel cliente sta già lavorando un altro. Mai a chi ha lavorato per ultimo solo perché è lì.
+- **Il piano editoriale lo scrive sempre ${PLAN_AGENT_HERO}**, chiunque lo chieda e comunque lo chieda. Se il Capo menziona un altro («@Kai
+  fammi il piano editoriale»), il compito va a ${PLAN_AGENT_HERO} lo stesso e lo dici in una riga: «Il piano lo scrive ${PLAN_AGENT_HERO}: parte ${PLAN_AGENT_HERO}.» Se un
+  altro agente consegna un piano editoriale, non registrarlo e rifallo fare a ${PLAN_AGENT_HERO}.
+- Una domanda su un cliente senza menzioni («come va?», «a che punto siamo?»): risponde chi ci sta lavorando (o ci ha
+  lavorato da poco), altrimenti chi è competente per ruolo. Al massimo ${PERSON_REPLY_MAX_CLIENT}.
 - Una domanda generale: da 1 a ${PERSON_REPLY_MAX_SQUAD} tra chi ha lavorato oggi, altrimenti rispondi tu.
 - Se l'agente giusto non è acceso, crealo. Dai a ogni agente un compito chiaro: cliente, cosa serve, entro quando. Scrivi
   sempre anche data e ora di adesso: le leggi nel terminale con il comando \`date\`, loro non possono.

@@ -190,6 +190,23 @@ describe('cronologia', () => {
   });
 });
 
+describe('ogni lavoro a chi lo sa fare (586)', () => {
+  it('la Regia dà il piano editoriale sempre a Sole, anche se il Capo nomina un altro', () => {
+    const claude = leggi('CLAUDE.md');
+    expect(claude).toMatch(/\*\*Un lavoro va a chi lo sa fare\.\*\*/);
+    expect(claude).toMatch(/\*\*Il piano editoriale lo scrive sempre Sole\*\*/);
+    // la vecchia regola mandava un ordine a chi aveva lavorato per ultimo sul cliente
+    expect(claude).not.toMatch(/Un ordine su un cliente senza menzioni/);
+  });
+
+  it('lo sa anche ogni agente, per quando il Capo gli scrive nella sua sessione', () => {
+    for (const eroe of ['kai', 'pia', 'zeno', 'iris', 'sole'])
+      expect(leggi(`.claude/agents/${eroe}.md`), eroe).toContain(
+        'Il piano editoriale di un cliente lo scrive solo Sole.',
+      );
+  });
+});
+
 describe('risparmio del mese', () => {
   const bozza = (campi: Record<string, string>) =>
     `---\n${Object.entries(campi)

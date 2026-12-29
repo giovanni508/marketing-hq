@@ -112,6 +112,7 @@ import {
   announcePosts,
   approvedPlanDraft,
   itemsToProduce,
+  monthName,
   planInProduction,
 } from '../social/month.ts';
 import { recentOutcomes, SOCIAL_REPORT_AUTOMATION } from '../social/outcome.ts';
@@ -2472,7 +2473,9 @@ export class Runner {
     if (!ensured.ok)
       throw new SocialFlowError(
         'stage_not_ready',
-        `il piano editoriale di ${period} è già in stato "${ensured.plan.status}": non si riscrive. Indica un altro mese.`,
+        ensured.plan.status === 'cancelled'
+          ? `Il piano editoriale di ${monthName(period)} è stato annullato. Scegli un altro mese.`
+          : `Il piano editoriale di ${monthName(period)} c'è già ed è stato approvato: non si riscrive. Scegli un altro mese.`,
       );
     return { socialPlanId: ensured.plan.id, mese: period, periodo: period };
   }
